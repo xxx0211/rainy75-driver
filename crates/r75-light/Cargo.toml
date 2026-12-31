@@ -1,0 +1,10 @@
+[package]
+name = "r75-light"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "雨 75 V2 实时逐键灯效引擎：纯 Rust 算法内核，无平台依赖"
+
+[dependencies]
+r75-proto = { path = "../r75-proto" }

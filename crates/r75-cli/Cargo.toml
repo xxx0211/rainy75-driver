@@ -1,0 +1,15 @@
+[package]
+name = "r75-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "雨 75 V2 命令行工具：探针、读配置、写按键、灯效与宏"
+
+[[bin]]
+name = "r75ctl"
+path = "src/main.rs"
+
+[dependencies]
+r75-proto = { path = "../r75-proto" }
+r75-hid = { path = "../r75-hid" }

@@ -1,0 +1,9 @@
+[package]
+name = "r75-proto"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Rainy75 V2（WOB）厂商 HID 协议：帧格式、参数表、键位布局、宏与高级键编解码"
+
+[dependencies]
