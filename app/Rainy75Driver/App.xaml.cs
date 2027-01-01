@@ -10,6 +10,9 @@ public partial class App : Application
     /// <summary>核心库桥接（设备 worker / 事件轮询）。</summary>
     public static Core.DriverBridge Bridge { get; } = new();
 
+    /// <summary>主窗口引用，避免被 GC 回收。</summary>
+    private Window? _window;
+
     public App()
     {
         InitializeComponent();
@@ -17,10 +20,7 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        if (Window.Current is not MainWindow window)
-        {
-            window = new MainWindow();
-            window.Activate();
-        }
+        _window = new MainWindow();
+        _window.Activate();
     }
 }

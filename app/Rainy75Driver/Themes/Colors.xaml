@@ -36,9 +36,9 @@
   <Color x:Key="Info">#3B82F6</Color>
 
   <!-- 圆角令牌 -->
-  <Double x:Key="RadiusLG">14</Double>
-  <Double x:Key="RadiusMD">10</Double>
-  <Double x:Key="RadiusSM">6</Double>
+  <x:Double x:Key="RadiusLG">14</x:Double>
+  <x:Double x:Key="RadiusMD">10</x:Double>
+  <x:Double x:Key="RadiusSM">6</x:Double>
 
   <!-- 键帽彩虹配色（按效果图第一行采样：粉→橙→黄→绿→青→蓝→紫→粉） -->
   <Color x:Key="Keycap0">#EFB0B8</Color>

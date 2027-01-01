@@ -18,17 +18,33 @@
 
         <!-- 主体：左侧导航 + 内容区 -->
         <Grid Grid.Row="1" ColumnDefinitions="256,*">
-            <NavigationView x:Name="NavView" Grid.Column="0" IsPaneOpen="True" IsPaneToggleVisible="False"
+            <NavigationView x:Name="NavView" Grid.Column="0" IsPaneOpen="True" IsPaneToggleButtonVisible="False"
                              PaneDisplayMode="Left" SelectionChanged="NavView_SelectionChanged">
                 <NavigationView.MenuItems>
-                    <NavigationViewItem Content="快速设置" Icon="&#xE71D;" Tag="0" />
-                    <NavigationViewItem Content="重新映射按键" Icon="&#xE765;" Tag="1" />
-                    <NavigationViewItem Content="灯效" Icon="&#xE7B8;" Tag="2" />
-                    <NavigationViewItem Content="宏" Icon="&#xE713;" Tag="3" />
-                    <NavigationViewItem Content="高级键" Icon="&#xE8B9;" Tag="4" />
-                    <NavigationViewItem Content="工坊" Icon="&#xE74C;" Tag="5" />
-                    <NavigationViewItem Content="键盘设置" Icon="&#xE713;" Tag="6" />
-                    <NavigationViewItem Content="软件设置" Icon="&#xE771;" Tag="7" />
+                    <NavigationViewItem Content="快速设置" Tag="0">
+                        <NavigationViewItem.Icon><FontIcon Glyph="&#xE71D;" /></NavigationViewItem.Icon>
+                    </NavigationViewItem>
+                    <NavigationViewItem Content="重新映射按键" Tag="1">
+                        <NavigationViewItem.Icon><FontIcon Glyph="&#xE765;" /></NavigationViewItem.Icon>
+                    </NavigationViewItem>
+                    <NavigationViewItem Content="灯效" Tag="2">
+                        <NavigationViewItem.Icon><FontIcon Glyph="&#xE7B8;" /></NavigationViewItem.Icon>
+                    </NavigationViewItem>
+                    <NavigationViewItem Content="宏" Tag="3">
+                        <NavigationViewItem.Icon><FontIcon Glyph="&#xE713;" /></NavigationViewItem.Icon>
+                    </NavigationViewItem>
+                    <NavigationViewItem Content="高级键" Tag="4">
+                        <NavigationViewItem.Icon><FontIcon Glyph="&#xE8B9;" /></NavigationViewItem.Icon>
+                    </NavigationViewItem>
+                    <NavigationViewItem Content="工坊" Tag="5">
+                        <NavigationViewItem.Icon><FontIcon Glyph="&#xE74C;" /></NavigationViewItem.Icon>
+                    </NavigationViewItem>
+                    <NavigationViewItem Content="键盘设置" Tag="6">
+                        <NavigationViewItem.Icon><FontIcon Glyph="&#xE713;" /></NavigationViewItem.Icon>
+                    </NavigationViewItem>
+                    <NavigationViewItem Content="软件设置" Tag="7">
+                        <NavigationViewItem.Icon><FontIcon Glyph="&#xE771;" /></NavigationViewItem.Icon>
+                    </NavigationViewItem>
                 </NavigationView.MenuItems>
             </NavigationView>
             <Frame x:Name="ContentFrame" Grid.Column="1" Padding="22" />
