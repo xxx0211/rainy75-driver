@@ -33,6 +33,8 @@ public sealed partial class MainWindow : Window
 
     private Button[] _nav = Array.Empty<Button>();
     private AppWindow? _appWindow;
+    private TrayIcon? _tray;
+    private bool _exiting;
     private bool _syncProfile;
     private int _page = -1;
 
@@ -52,23 +54,17 @@ public sealed partial class MainWindow : Window
         Navigate(AppSettings.Current.LastPage);
     }
 
-    /// <summary>应用外观主题（浅色：淡蓝紫玻璃渐变；深色：深蓝紫渐变）。</summary>
+    /// <summary>应用外观主题：就地改写共享画刷颜色，页面与样式即时跟随。</summary>
     public void ApplyTheme()
     {
-        if (AppSettings.Current.Theme == 1)
+        try
         {
-            var b = new LinearGradientBrush
-            {
-                StartPoint = new Windows.Foundation.Point(0, 0),
-                EndPoint = new Windows.Foundation.Point(1, 1),
-            };
-            b.GradientStops.Add(new GradientStop { Color = UiUtil.Rgb(0x1B, 0x1E, 0x33), Offset = 0 });
-            b.GradientStops.Add(new GradientStop { Color = UiUtil.Rgb(0x2A, 0x24, 0x4A), Offset = 1 });
-            RootGrid.Background = b;
+            if (Application.Current.Resources["AppBackgroundBrush"] is Brush bg) RootGrid.Background = bg;
+            ThemeManager.Apply(RootGrid, AppSettings.Current.Theme);
         }
-        else
+        catch (Exception ex)
         {
-            RootGrid.Background = UiUtil.Brush("AppBackgroundBrush");
+            System.Diagnostics.Debug.WriteLine($"[theme] {ex}");
         }
     }
 
@@ -92,30 +88,89 @@ public sealed partial class MainWindow : Window
             else
                 _appWindow.Resize(new SizeInt32(1440, 960));
 
+            // 系统托盘 + 关闭到托盘
+            _tray = new TrayIcon();
+            _tray.ShowRequested += ShowFromTray;
+            _tray.RescanRequested += () => AppState.Current.Rescan();
+            _tray.ExitRequested += RealExit;
+            _appWindow.Closing += OnAppClosing;
+
             Closed += (_, _) =>
             {
-                try
-                {
-                    if (_appWindow != null && AppSettings.Current.RememberWindow)
-                    {
-                        AppSettings.Current.WindowW = _appWindow.Size.Width;
-                        AppSettings.Current.WindowH = _appWindow.Size.Height;
-                    }
-                    AppSettings.Current.Save();
-                }
-                catch { }
+                SaveWindowState();
+                _tray?.Dispose();
+                _tray = null;
             };
-
-            if (s.StartMinimized && _appWindow.Presenter is OverlappedPresenter p)
-            {
-                p.Minimize();
-            }
         }
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"[window] {ex}");
         }
     }
+
+    /// <summary>关闭窗口：开启“关闭到托盘”时隐藏到托盘，否则正常退出。</summary>
+    private void OnAppClosing(AppWindow sender, AppWindowClosingEventArgs args)
+    {
+        if (_exiting) return;
+        if (AppSettings.Current.CloseToTray && _tray != null)
+        {
+            args.Cancel = true;
+            SaveWindowState();
+            try { sender.Hide(); }
+            catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"[hide] {ex}"); }
+        }
+    }
+
+    private void SaveWindowState()
+    {
+        try
+        {
+            if (_appWindow != null && AppSettings.Current.RememberWindow)
+            {
+                AppSettings.Current.WindowW = _appWindow.Size.Width;
+                AppSettings.Current.WindowH = _appWindow.Size.Height;
+            }
+            AppSettings.Current.Save();
+        }
+        catch { }
+    }
+
+    /// <summary>从托盘恢复并激活主窗口。</summary>
+    private void ShowFromTray()
+    {
+        try
+        {
+            _appWindow?.Show();
+            if (_appWindow?.Presenter is OverlappedPresenter p && p.State == OverlappedPresenterState.Minimized)
+            {
+                p.Restore();
+            }
+            Activate();
+            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+            SetForegroundWindow(hwnd);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[tray show] {ex}");
+        }
+    }
+
+    /// <summary>真正退出应用（托盘菜单“退出”）。</summary>
+    private void RealExit()
+    {
+        _exiting = true;
+        try
+        {
+            SaveWindowState();
+            _tray?.Dispose();
+            _tray = null;
+        }
+        catch { }
+        Application.Current.Exit();
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
 
     /// <summary>核心状态变化 → 顶栏 / 侧栏设备信息。</summary>
     private void UpdateChrome()

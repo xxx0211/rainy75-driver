@@ -16,9 +16,9 @@
       </Grid>
     </Border>
 
-    <!-- 宏编辑 -->
+    <!-- 宏编辑 + 按键绑定 -->
     <Border Grid.Column="1" Style="{StaticResource GlassCard}">
-      <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="12">
+      <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="10">
         <Grid Grid.Row="0">
           <TextBlock x:Name="EditorTitle" Text="宏编辑" Style="{StaticResource CardTitle}" VerticalAlignment="Center" />
           <TextBlock x:Name="EditorSub" Text="从左侧选择或新建一个宏" Style="{StaticResource CaptionText}" HorizontalAlignment="Right" VerticalAlignment="Center" />
@@ -43,6 +43,34 @@
           <Button Content="写入键盘" Click="Write_Click" Style="{StaticResource PrimaryButton}" />
           <Button Content="删除末步" Click="RemoveLast_Click" Style="{StaticResource GhostButton}" />
           <Button Content="清空动作" Click="Clear_Click" Style="{StaticResource GhostButton}" />
+        </StackPanel>
+
+        <!-- 绑定到按键 -->
+        <StackPanel Grid.Row="4" Spacing="8">
+          <Border Height="1" Background="{StaticResource DividerBrush}" />
+          <TextBlock Text="绑定到按键" Style="{StaticResource CardTitle}" FontSize="14" />
+          <Grid ColumnDefinitions="Auto,160,Auto,Auto,Auto,*" ColumnSpacing="10" RowDefinitions="Auto,Auto" RowSpacing="8">
+            <TextBlock Grid.Row="0" Grid.Column="0" Text="目标键" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" />
+            <ComboBox Grid.Row="0" Grid.Column="1" x:Name="BindKeyCombo" HorizontalAlignment="Stretch" SelectionChanged="BindKey_Changed" />
+            <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <TextBlock Text="生效层" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" />
+              <ComboBox x:Name="BindLayerCombo" Width="84" SelectionChanged="BindLayer_Changed" />
+            </StackPanel>
+            <StackPanel Grid.Row="0" Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <TextBlock Text="停止方式" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" />
+              <ComboBox x:Name="BindStopCombo" Width="118" SelectionChanged="BindStop_Changed" />
+            </StackPanel>
+            <StackPanel Grid.Row="0" Grid.Column="4" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <TextBlock Text="重复" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" />
+              <TextBox x:Name="BindRepeatBox" Text="1" Width="56" />
+              <TextBlock Text="次" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" />
+            </StackPanel>
+            <Button Grid.Row="0" Grid.Column="5" Content="写入绑定" Click="Bind_Click" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" />
+
+            <TextBlock Grid.Row="1" Grid.ColumnSpan="6" x:Name="BindHint" Text="写入后按下目标键即触发左侧选中的宏" Style="{StaticResource CaptionText}" />
+          </Grid>
+          <TextBlock Text="已绑定的宏" Style="{StaticResource CaptionText}" />
+          <ListView x:Name="BindList" SelectionMode="None" MaxHeight="150" />
         </StackPanel>
       </Grid>
     </Border>

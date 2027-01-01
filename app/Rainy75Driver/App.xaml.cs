@@ -24,6 +24,10 @@ public partial class App : Application
         Core.AppState.Current.Init(Bridge);
         Bridge.Start();
         _window = new MainWindow();
-        if (_window is MainWindow mw) mw.Activate();
+        // “启动时最小化到托盘”：不激活窗口，仅保留托盘图标
+        if (!Core.AppSettings.Current.StartMinimized)
+        {
+            _window.Activate();
+        }
     }
 }

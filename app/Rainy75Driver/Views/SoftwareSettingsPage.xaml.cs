@@ -38,7 +38,7 @@ public sealed partial class SoftwareSettingsPage : Page
             RememberWinSwitch.IsOn = s.RememberWindow;
 
             var v = Assembly.GetExecutingAssembly().GetName().Version;
-            VersionText.Text = v != null ? $"v{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}" : "v0.17.0";
+            VersionText.Text = v != null ? $"v{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}" : "v0.18.0";
             ConfigDirText.Text = AppSettings.ConfigDir;
         }
         finally

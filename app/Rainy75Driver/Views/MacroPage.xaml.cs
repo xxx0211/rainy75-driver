@@ -10,15 +10,23 @@ using Rainy75Driver.Core.Models;
 
 namespace Rainy75Driver.Views;
 
-/// <summary>宏：仅列出已创建的宏槽位，动作草稿编辑后「写入键盘」。</summary>
+/// <summary>宏：仅列出已创建的宏槽位，动作草稿编辑后「写入键盘」；下方支持把当前宏绑定到目标按键。</summary>
 public sealed partial class MacroPage : Page
 {
+    private static readonly string[] StopNames = { "松开即停", "再按停止", "循环" };
+
     private readonly List<CodeDto> _codes;
     private readonly List<int> _visible = new();
+    private readonly List<string> _keyNames = new();
+    private readonly List<int> _keyIndexes = new();
     private List<MacroActionDto> _draft = new();
     private int _slot = -1;
     private bool _dirty;
     private bool _sync;
+
+    private int _bindKey = -1;
+    private int _bindLayer;
+    private int _bindStop;
 
     public MacroPage()
     {
@@ -26,15 +34,27 @@ public sealed partial class MacroPage : Page
         _codes = AppState.Current.Catalog.Codes;
         CodeCombo.ItemsSource = _codes;
         if (_codes.Count > 0) CodeCombo.SelectedIndex = 0;
+
+        foreach (var k in AppState.Current.Catalog.Keys)
+        {
+            _keyNames.Add(k.Name);
+            _keyIndexes.Add(k.Index);
+        }
+        BindKeyCombo.ItemsSource = _keyNames;
+        BindLayerCombo.ItemsSource = new List<string> { "层 1", "层 2", "层 3", "层 4", "层 5", "层 6" };
+        BindStopCombo.ItemsSource = StopNames;
+        BindLayerCombo.SelectedIndex = 0;
+        BindStopCombo.SelectedIndex = 0;
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
         AppState.Current.Changed += OnStateChanged;
-        AppState.Current.Ensure(8);
+        AppState.Current.Ensure(4 | 8);
         RefreshList();
         RenderEditor();
+        RefreshBindings();
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
@@ -48,6 +68,7 @@ public sealed partial class MacroPage : Page
         RefreshList();
         if (_slot >= 0 && !_dirty) LoadDraft(_slot);
         RenderEditor();
+        RefreshBindings();
     }
 
     private void RefreshList()
@@ -114,6 +135,22 @@ public sealed partial class MacroPage : Page
             lines.Add($"{i + 1,2}.  {(a.Down ? "按下" : "抬起")}   {st.CodeName(a.Code)}   ·   延迟 {a.Delay} ms");
         }
         ActionList.ItemsSource = lines;
+    }
+
+    private void RefreshBindings()
+    {
+        var st = AppState.Current;
+        var list = st.Snap.Binding;
+        var lines = new List<string>();
+        for (int i = 0; i < list.Count; i++)
+        {
+            var b = list[i];
+            if (b.Repeat == 0 && b.Key == 0 && b.MacroId == 0) continue;
+            string stop = b.Stop < StopNames.Length ? StopNames[b.Stop] : "—";
+            lines.Add($"{st.KeyCap(b.Key)}   ·   层 {b.Layer + 1}   ·   {stop}   ·   重复 {b.Repeat} 次   ·   宏 {b.MacroId + 1}");
+        }
+        if (lines.Count == 0) lines.Add("还没有绑定任何宏");
+        BindList.ItemsSource = lines;
     }
 
     private void MacroList_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -209,5 +246,82 @@ public sealed partial class MacroPage : Page
         AppState.Current.Send(JsonSerializer.Serialize(payload));
         _dirty = false;
         RenderEditor();
+    }
+
+    // ---------------------------------------------------------------- 绑定到按键
+
+    private void BindKey_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_sync) return;
+        int i = BindKeyCombo.SelectedIndex;
+        _bindKey = i >= 0 && i < _keyIndexes.Count ? _keyIndexes[i] : -1;
+    }
+
+    private void BindLayer_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_sync) return;
+        _bindLayer = Math.Clamp(BindLayerCombo.SelectedIndex, 0, 5);
+    }
+
+    private void BindStop_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_sync) return;
+        _bindStop = Math.Clamp(BindStopCombo.SelectedIndex, 0, 2);
+    }
+
+    private void Bind_Click(object sender, RoutedEventArgs e)
+    {
+        var st = AppState.Current;
+        if (_slot < 0)
+        {
+            BindHint.Text = "请先在左侧选择或新建一个宏";
+            return;
+        }
+        if (_bindKey < 0)
+        {
+            BindHint.Text = "请先选择目标键";
+            return;
+        }
+        int repeat = 1;
+        if (int.TryParse(BindRepeatBox.Text.Trim(), out int r)) repeat = Math.Clamp(r, 1, 1000);
+        BindRepeatBox.Text = repeat.ToString();
+
+        var list = st.Snap.Binding;
+        int exist = -1;
+        int free = -1;
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (list[i].Key == _bindKey && list[i].Layer == _bindLayer) { exist = i; break; }
+        }
+        if (exist < 0)
+        {
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i].MacroId == 0 && list[i].Key == 0 && list[i].Repeat == 0) { free = i; break; }
+            }
+        }
+        int slot = exist >= 0 ? exist : free;
+        if (slot < 0)
+        {
+            BindHint.Text = "宏绑定槽位已满（40 个）";
+            return;
+        }
+
+        var binding = new Dictionary<string, object>
+        {
+            ["key"] = _bindKey,
+            ["layer"] = _bindLayer,
+            ["stop"] = _bindStop,
+            ["macroId"] = _slot,
+            ["repeat"] = repeat,
+        };
+        var payload = new Dictionary<string, object>
+        {
+            ["t"] = "SetBinding",
+            ["slot"] = slot,
+            ["binding"] = binding,
+        };
+        st.Send(JsonSerializer.Serialize(payload));
+        BindHint.Text = $"已写入：{st.KeyCap(_bindKey)} · 层 {_bindLayer + 1} → 宏 {_slot + 1}";
     }
 }

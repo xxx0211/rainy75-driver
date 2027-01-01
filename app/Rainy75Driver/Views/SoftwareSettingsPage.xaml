@@ -68,7 +68,7 @@
           <TextBlock Text="关于与维护" Style="{StaticResource CardTitle}" />
           <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
             <TextBlock Text="软件版本" Style="{StaticResource FieldLabel}" />
-            <TextBlock x:Name="VersionText" Grid.Column="1" Text="v0.17.0" Style="{StaticResource FieldValue}" />
+            <TextBlock x:Name="VersionText" Grid.Column="1" Text="v0.18.0" Style="{StaticResource FieldValue}" />
           </Grid>
           <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
             <TextBlock Text="配置目录" Style="{StaticResource FieldLabel}" />
