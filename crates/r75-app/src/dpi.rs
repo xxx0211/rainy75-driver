@@ -83,6 +83,13 @@ pub fn caps() -> Caps {
 
 /// 设置进程 DPI 感知，返回实际生效的层级名
 pub fn set_awareness() -> &'static str {
+    // 排查开关：RAINY75_DPI_LEGACY=1 强制只走最老的 SetProcessDPIAware（怀疑 DPI 相关问题时对比用）
+    if std::env::var("RAINY75_DPI_LEGACY").map(|v| v.trim() == "1").unwrap_or(false) {
+        unsafe {
+            let _ = SetProcessDPIAware();
+        }
+        return "System（RAINY75_DPI_LEGACY 强制）";
+    }
     unsafe {
         if let Some(f) = proc_user32::<FnSetCtx>(s!("SetProcessDpiAwarenessContext")) {
             if f(-4) != 0 {

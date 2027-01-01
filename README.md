@@ -222,6 +222,29 @@ Rainy75V2Driver.exe --selftest
 
 用户侧排查顺序见 `docs/打不开排查与反馈.md`：先完整解压再双击（不要在压缩包预览窗口里直接运行），再排除 SmartScreen / 杀软拦截，然后 `--compat` + `--safe` 两轮，最后把日志发回来。
 
+## 二点十四、把 NUT75 的启动教训全量移植（v0.6.8）
+
+v0.6.7 修了 DPI 静态导入这一条，这一版把 NUT75 那条链上剩下的东西全部补齐，并把「还能怎么打不开」逐条堵掉。
+
+**先做了一次基线核对。** 把 NUT75 v1.0.5 的 `KeyControl.exe` 与本项目 exe 的导入表逐条对比：
+
+| 导入项 | NUT75 v1.0.5 | 本驱动 v0.6.8 | 判断 |
+| --- | --- | --- | --- |
+| `SetProcessDpiAwarenessContext` 等 4 个 DPI 入口 | 已不在 | 已不在（改为运行期取） | **决定性差异，已修** |
+| `bcryptprimitives!ProcessPrng` | 仍在 | 仍在 | 非本项目引入，Rust std 的随机数后端 |
+| `WaitOnAddress`（api-ms-win-core-synch-l1-2-0） | 仍在 | 仍在 | Win8+ |
+| `GetSystemTimePreciseAsFileTime` / `GetOverlappedResultEx` | 仍在 | 仍在 | Win8+ |
+
+NUT75 在真机上能跑，说明目标机器的系统版本满足 Win10 1809+ / Win8+，所以后面这三类不是病因，真正会让加载器拒绝启动的只有 DPI 那 4 个入口 —— 和 v0.6.7 的判断一致。这条基线核对记在这里，是为了以后换机器排查时不用再从头猜一遍。
+
+**这一版新增的三件事：**
+
+- **诊断版 exe：`Rainy75V2DriverDiag.exe`。** 控制台子系统，启动每一步实时打印（同时写日志），退出前停住等回车，方便直接复制输出。相当于 NUT75 的 `KeyControl-diag.exe`。构建方式 `cargo build --release --features r75-app/diag --bin Rainy75V2DriverDiag`。
+- **临时目录检测。** 在压缩包预览窗口里直接双击时，exe 实际跑在 `%TEMP%` 里，旁边没有别的文件、退出即被删。现在启动时会检测 exe 路径（`\Temp\`、`Rar$`、`7zO` 等），命中就弹框说明并**建议先完整解压**，选「否」直接退出、选「是」继续。文档第一条的建议从此变成程序自己会拦。
+- **`RAINY75_DPI_LEGACY=1` 环境变量。** 强制只走最老的 `SetProcessDPIAware`（System），怀疑某个 DPI 层级在特定机器上出问题时，设上它启动做对比。
+
+顺手修了阶段日志的顺序：`阶段：初始化绘图库` 现在打在真正初始化之前，日志读起来是和窗口出现顺序一致的。
+
 ## 三、协议要点（逆向自官方驱动前端）
 
 - VID `0x36B0`；有线 PID `0x3075`、2.4G 接收器 `0x3071`；厂商集合 usage page `0xFF60` / usage `0x61`，report id 0，单帧 256 字节。

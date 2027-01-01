@@ -260,6 +260,29 @@ pub fn fatal(msg: &str) {
     }
 }
 
+/// 是/否确认框（返回 true = 选了「是」）
+pub fn confirm_yes_no(msg: &str) -> bool {
+    let text: Vec<u16> = msg.encode_utf16().chain(std::iter::once(0)).collect();
+    let cap: Vec<u16> = "Rainy 75 V2 驱动".encode_utf16().chain(std::iter::once(0)).collect();
+    unsafe {
+        MessageBoxW(None, PCWSTR(text.as_ptr()), PCWSTR(cap.as_ptr()), MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON1)
+            == IDYES
+    }
+}
+
+/// exe 是否跑在临时目录里（压缩包预览双击、下载器直接运行、解压到 %TEMP%）
+/// 这种情况旁边没有 r75ctl.exe、退出即被清掉、日志也可能写不进去，是最常见的「打不开」之一
+pub fn running_from_temp() -> Option<String> {
+    let path = std::env::current_exe().ok()?;
+    let s = path.to_string_lossy().to_lowercase();
+    let hits = ["\\temp\\", "/temp/", "\\rar$", "\\7zo", "\\wz", "\\appdata\\local\\temp"];
+    if hits.iter().any(|h| s.contains(h)) {
+        Some(path.display().to_string())
+    } else {
+        None
+    }
+}
+
 /// 单实例：已经有窗口就把它叫到前面；互斥体异常时放行，绝不让「残留互斥体」导致双击打不开
 enum Instance {
     First(HANDLE),
@@ -352,13 +375,13 @@ pub fn run(demo: bool, safe: bool) -> i32 {
         Instance::Unavailable => crate::diag::log("创建单实例互斥体失败，放行本次启动"),
         Instance::First(_h) => {}
     }
+    set_stage(1);
     unsafe {
         if !gfx::init() {
             fatal("初始化绘图库（GDI+）失败，程序无法绘制界面。");
             return 1;
         }
         crate::diag::log("gfx 初始化完成");
-        set_stage(1);
         let level = crate::dpi::set_awareness();
         crate::diag::log(&format!("DPI 感知：{}", level));
 

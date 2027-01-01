@@ -13,6 +13,16 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 const MAX_LOG_BYTES: u64 = 1024 * 1024;
 static LOG_LOCK: Mutex<()> = Mutex::new(());
+static MIRROR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// 诊断版（`--features diag`）打开：每条日志同时打印到命令行窗口
+pub fn set_console_mirror(on: bool) {
+    MIRROR.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn mirror_on() -> bool {
+    MIRROR.load(std::sync::atomic::Ordering::Relaxed)
+}
 
 pub fn data_dir() -> PathBuf {
     if let Ok(appdata) = std::env::var("APPDATA") {
@@ -34,6 +44,9 @@ pub fn log_path() -> PathBuf {
 
 /// 写一条日志；任何失败都静默（日志本身不能影响主功能）
 pub fn log(msg: &str) {
+    if mirror_on() {
+        println!("[{}] {}", stamp(), msg);
+    }
     let _guard = LOG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let path = log_path();
     if let Some(dir) = path.parent() {
