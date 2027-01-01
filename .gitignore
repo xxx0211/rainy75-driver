@@ -1,11 +1,25 @@
-# 构建产物
+# Rust 构建产物
 /target/
-/dist/
+rust-core/target/
+
+# .NET / WinUI 构建产物
+bin/
+obj/
 *.exe
 *.pdb
 *.dll
+*.msix
+*.msixbundle
+*.appx
 
-# 预览图与打包临时目录（用 --preview 重新生成，不纳入源码库）
+# CI 编译时复制的原生核心库 DLL，不纳入源码
+app/Rainy75Driver/runtimes/
+
+# 发布产物
+/dist/
+
+# 预览与打包临时目录
 /preview/
 /.work/
 /.tmp-wine/
+rust-core/.cargo/
