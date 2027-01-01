@@ -1,7 +1,11 @@
 //! Win32 窗口外壳：注册窗口类、消息循环、双缓冲 GDI+ 自绘、鼠标 / DPI 处理。
 
 use windows::core::{w, PCWSTR};
-use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::Foundation::{
+    CloseHandle, GetLastError, COLORREF, ERROR_ALREADY_EXISTS, HINSTANCE, HANDLE, HWND, LPARAM, LRESULT, RECT, WPARAM,
+};
+use windows::Win32::System::Threading::CreateMutexW;
+use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
 use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_CAPTION_COLOR};
 use windows::Win32::Graphics::Gdi::{
     BeginPaint, BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, CreateSolidBrush, DeleteDC, DeleteObject, EndPaint,
@@ -9,10 +13,6 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::HiDpi::{
-    AdjustWindowRectExForDpi, GetDpiForSystem, GetDpiForWindow, SetProcessDpiAwarenessContext,
-    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
-};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 use crate::gfx::{self, Canvas};
@@ -25,6 +25,7 @@ const MIN_H: f32 = 740.0;
 
 struct AppState {
     ui: Ui,
+    safe: bool,
     dpi: f32,
     arrow: HCURSOR,
     hand: HCURSOR,
@@ -115,8 +116,10 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                 &caption as *const _ as *const core::ffi::c_void,
                 std::mem::size_of::<u32>() as u32,
             );
-            // 后台键盘监听（打字响应类灯效要用）
-            st.ui.attach_keys(hwnd);
+            // 后台键盘监听（打字响应类灯效要用）；安全模式下不装，避免个别机器注册失败卡住
+            if !st.safe {
+                st.ui.attach_keys(hwnd);
+            }
             // 30ms 定时器：驱动侧栏/选中高亮的过渡动画与提示条过期
             SetTimer(Some(hwnd), 1, 30, None);
             LRESULT(0)
@@ -247,15 +250,124 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
     }
 }
 
-/// 启动 GUI（阻塞到窗口关闭）。`demo` = 演示数据模式（不连接键盘，用于验收交互）。
-pub fn run(demo: bool) -> i32 {
+/// 启动失败时弹窗（已先写入日志），避免 Windows 下静默退出被当成「打不开」
+pub fn fatal(msg: &str) {
+    crate::diag::log(&format!("fatal: {msg}"));
+    let text: Vec<u16> = msg.encode_utf16().chain(std::iter::once(0)).collect();
+    let cap: Vec<u16> = "Rainy 75 V2 驱动".encode_utf16().chain(std::iter::once(0)).collect();
     unsafe {
-        gfx::init();
-        let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        let _ = MessageBoxW(None, PCWSTR(text.as_ptr()), PCWSTR(cap.as_ptr()), MB_OK | MB_ICONERROR);
+    }
+}
+
+/// 单实例：已经有窗口就把它叫到前面；互斥体异常时放行，绝不让「残留互斥体」导致双击打不开
+enum Instance {
+    First(HANDLE),
+    Running,
+    Unavailable,
+}
+
+fn acquire_single() -> Instance {
+    unsafe {
+        match CreateMutexW(None, false, w!("Local\\Rainy75V2Driver_SingleInstance")) {
+            Ok(h) => {
+                if GetLastError() == ERROR_ALREADY_EXISTS {
+                    let _ = CloseHandle(h);
+                    Instance::Running
+                } else {
+                    Instance::First(h)
+                }
+            }
+            Err(_) => Instance::Unavailable,
+        }
+    }
+}
+
+/// 唤起已有窗口；找不到（旧实例已退或还没就绪）返回 false，调用方继续正常启动
+fn activate_existing() -> bool {
+    unsafe {
+        for _ in 0..30 {
+            if let Ok(hwnd) = FindWindowW(w!("Rainy75V2DriverWnd"), None) {
+                if !hwnd.0.is_null() {
+                    let _ = ShowWindow(hwnd, SW_SHOW);
+                    let _ = SetForegroundWindow(hwnd);
+                    return true;
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(60));
+        }
+        false
+    }
+}
+
+/// 启动阶段编号：看门狗据此告诉用户卡在哪一步
+static STAGE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+const STAGES: [&str; 7] = [
+    "进程启动",
+    "初始化绘图库",
+    "注册窗口类",
+    "创建主窗口",
+    "显示窗口",
+    "连接键盘",
+    "加载界面数据",
+];
+
+fn set_stage(n: usize) {
+    STAGE.store(n, std::sync::atomic::Ordering::Relaxed);
+    crate::diag::log(&format!("阶段：{}", STAGES[n.min(STAGES.len() - 1)]));
+}
+
+/// 启动看门狗：20 秒内主窗口还没显示，就弹窗说明卡在哪一步，而不是让用户对着「双击没反应」猜
+fn spawn_watchdog() {
+    std::thread::spawn(|| {
+        for _ in 0..40 {
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            if SHOWN.load(std::sync::atomic::Ordering::Relaxed) {
+                return;
+            }
+        }
+        let i = STAGE.load(std::sync::atomic::Ordering::Relaxed).min(STAGES.len() - 1);
+        fatal(&format!(
+            "启动超时：程序在「{}」这一步停住了 20 秒以上。\n\n请把这个日志文件发给我：\n{}\n\n也可以先试安全模式：命令行运行 Rainy75V2Driver.exe --safe",
+            STAGES[i],
+            crate::diag::log_path().display()
+        ));
+    });
+}
+
+/// 启动 GUI（阻塞到窗口关闭）。`demo` = 演示数据模式；`safe` = 安全模式（不连键盘、不装键盘监听）
+pub fn run(demo: bool, safe: bool) -> i32 {
+    crate::diag::log(&format!("run: demo={demo} safe={safe}"));
+    set_stage(0);
+    spawn_watchdog();
+    match acquire_single() {
+        Instance::Running => {
+            if activate_existing() {
+                crate::diag::log("已有实例在运行，已唤起它的窗口，本次退出");
+                return 0;
+            }
+            crate::diag::log("单实例信号在，但找不到窗口（旧实例可能已崩），继续启动新窗口");
+        }
+        Instance::Unavailable => crate::diag::log("创建单实例互斥体失败，放行本次启动"),
+        Instance::First(_h) => {}
+    }
+    unsafe {
+        if !gfx::init() {
+            fatal("初始化绘图库（GDI+）失败，程序无法绘制界面。");
+            return 1;
+        }
+        crate::diag::log("gfx 初始化完成");
+        set_stage(1);
+        let level = crate::dpi::set_awareness();
+        crate::diag::log(&format!("DPI 感知：{}", level));
 
         let hmodule = match GetModuleHandleW(None) {
             Ok(h) => h,
-            Err(_) => return 1,
+            Err(_) => {
+                fatal("取不到程序模块句柄（GetModuleHandle 失败）。");
+                return 1;
+            }
         };
         let hinst = HINSTANCE(hmodule.0);
         let arrow = load_cursor(IDC_ARROW);
@@ -276,10 +388,13 @@ pub fn run(demo: bool) -> i32 {
             lpszClassName: w!("Rainy75V2DriverWnd"),
         };
         if RegisterClassW(&wc) == 0 {
+            fatal("注册窗口类失败（RegisterClass 返回 0）。");
             return 1;
         }
+        crate::diag::log("窗口类注册完成");
+        set_stage(2);
 
-        let dpi_u32 = GetDpiForSystem().max(96);
+        let dpi_u32 = crate::dpi::system_dpi().max(96);
         let dpi = dpi_u32 as f32 / 96.0;
         let style = WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN;
         let exstyle = WS_EX_APPWINDOW;
@@ -289,7 +404,7 @@ pub fn run(demo: bool) -> i32 {
             right: (LOGICAL_W * dpi) as i32,
             bottom: (LOGICAL_H * dpi) as i32,
         };
-        let _ = AdjustWindowRectExForDpi(&mut rc, style, false, exstyle, dpi_u32);
+        crate::dpi::adjust_window_rect(&mut rc, style, false, exstyle, dpi_u32);
         let (ww, wh) = (rc.right - rc.left, rc.bottom - rc.top);
         let sw = GetSystemMetrics(SM_CXSCREEN);
         let sh = GetSystemMetrics(SM_CYSCREEN);
@@ -297,7 +412,8 @@ pub fn run(demo: bool) -> i32 {
         let y = ((sh - wh) / 2).max(0);
 
         let state = Box::new(AppState {
-            ui: if demo { Ui::demo() } else { Ui::new() },
+            ui: if demo { Ui::demo() } else { Ui::new_safe(safe) },
+            safe,
             dpi,
             arrow,
             hand,
@@ -327,16 +443,25 @@ pub fn run(demo: bool) -> i32 {
             Ok(h) => h,
             Err(_) => {
                 drop(Box::from_raw(ptr));
+                fatal("创建主窗口失败（CreateWindowEx 出错）。");
                 return 1;
             }
         };
+        crate::diag::log("主窗口创建完成");
+        set_stage(3);
         // 创建后拿到实际 DPI（可能不同于系统 DPI）
-        let real = GetDpiForWindow(hwnd);
+        let real = crate::dpi::window_dpi(hwnd);
         if real >= 48 {
             (*ptr).dpi = real as f32 / 96.0;
         }
         let _ = ShowWindow(hwnd, SW_SHOW);
         let _ = UpdateWindow(hwnd);
+        SHOWN.store(true, std::sync::atomic::Ordering::Relaxed);
+        set_stage(4);
+        crate::diag::log(&format!("窗口已显示 dpi={:.2}", (*ptr).dpi));
+        if safe {
+            crate::diag::log("安全模式：跳过键盘监听与自动连接");
+        }
 
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).0 > 0 {

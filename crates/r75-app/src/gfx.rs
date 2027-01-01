@@ -16,13 +16,17 @@ use windows::Win32::Graphics::GdiPlus::*;
 static INIT: Once = Once::new();
 
 /// 进程级初始化 GDI+
-pub fn init() {
+/// 初始化 GDI+；返回 false 表示 startup 失败（界面无法绘制）
+pub fn init() -> bool {
+    static OK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     INIT.call_once(|| unsafe {
         let mut input = GdiplusStartupInput::default();
         input.GdiplusVersion = 1;
         let mut token: usize = 0;
-        GdiplusStartup(&mut token, &input, null_mut());
+        let st = GdiplusStartup(&mut token, &input, null_mut());
+        OK.store(st.0 == 0, std::sync::atomic::Ordering::Relaxed);
     });
+    OK.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

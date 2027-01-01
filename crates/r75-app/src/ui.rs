@@ -583,6 +583,15 @@ impl Ui {
         Self::new_inner(false)
     }
 
+    /// 安全模式：不自动连接键盘（只起界面，用于排查环境问题）
+    pub fn new_safe(safe: bool) -> Self {
+        let mut ui = Self::new_inner(false);
+        if safe {
+            ui.jobs.clear();
+        }
+        ui
+    }
+
     /// 预览用：按屏幕编号布置演示状态
     pub fn setup_preview(&mut self, page: Page, variant: u8) {
         self.page = page;
@@ -840,8 +849,11 @@ impl Ui {
     fn run_job(&mut self, job: Job) {
         match job {
             Job::Connect => {
+                crate::diag::log("开始连接键盘（枚举 HID）");
+                let t0 = std::time::Instant::now();
                 match Session::open() {
                     Ok(s) => {
+                        crate::diag::log(&format!("连接成功，用时 {} ms，型号 {}", t0.elapsed().as_millis(), s.product));
                         self.status.connected = true;
                         self.status.wireless = s.wireless;
                         self.status.product = s.product.clone();
@@ -2786,27 +2798,51 @@ impl Ui {
         self.nav_slots().iter().find(|(q, _, _)| *q == p).map(|(_, y, _)| *y).unwrap_or(self.nav_top())
     }
 
+    /// Wooting 式页面工具条：左边页名，右边该页唯一主操作，底下一根发丝分隔线
     fn draw_header(&mut self, c: &Canvas, w: f32, x0: f32) {
-        let x = x0 + 24.0;
-        self.draw_text(c, self.page.title(), Rect::new(x, 18.0, 440.0, 30.0), self.font_title(), true, TEXT, Align::Left);
-        // 该页主操作：统一贴右缘
-        let (bw, bh, _gap) = (88.0, 32.0, 8.0);
-        let y = 22.0;
+        let x = x0 + 28.0;
+        self.draw_text(c, self.page.title(), Rect::new(x, 18.0, 460.0, 30.0), 18.0, true, TEXT, Align::Left);
+        let (bh, y) = (30.0, 19.0);
         let right = w - 24.0;
         match self.page {
-            // 按键映射改成「改了就写」，页头不再需要写入/撤销按钮
             Page::Lighting => {
-                // 固件灯效走「应用到键盘」；软件效果是实时推流，主操作是下方的推流开关
                 if self.light_cat == 0 {
-                    self.btn(c, Rect::new(right - 104.0, y, 104.0, bh), "应用到键盘", BtnKind::Primary, Act::ApplyLight);
+                    self.btn(c, Rect::new(right - 108.0, y, 108.0, bh), "写入键盘", BtnKind::Primary, Act::ApplyLight);
                 } else {
                     let on = self.streaming;
                     let label = if on { "停止推流" } else { "开始推流" };
                     let kind = if on { BtnKind::DangerSoft } else { BtnKind::Primary };
-                    self.btn(c, Rect::new(right - 104.0, y, 104.0, bh), label, kind, Act::ToggleStream);
+                    self.btn(c, Rect::new(right - 108.0, y, 108.0, bh), label, kind, Act::ToggleStream);
                 }
             }
             _ => {}
+        }
+        c.line(x0, 62.0, w, 62.0, 0.5, Color::hex(0xE7E8EC));
+    }
+
+    /// 小节标题（Wooting 的 "Quick Settings" 那种灰底小结）
+    fn section_label(&self, c: &Canvas, text: &str, x: f32, y: f32) {
+        self.draw_text(c, text, Rect::new(x, y, 400.0, 22.0), 13.0, true, TEXT_SUB, Align::Left);
+    }
+
+    /// 键盘卡右侧的层列（Wooting 的 Main Layer / Fn Layer 1… 竖排胶囊）
+    fn draw_layer_rail(&mut self, c: &Canvas, card: Rect) {
+        let w = 92.0;
+        let x = card.right() - 18.0 - w;
+        let mut y = card.y + 44.0;
+        for layer in 0..LAYERS {
+            let r = Rect::new(x, y, w, 34.0);
+            let sel = layer == self.layer;
+            let hover = r.contains(self.mouse.0, self.mouse.1) && !sel;
+            c.fill_round_rect(r, 8.0, if sel { ACCENT_SOFT } else if hover { CONTROL_HOVER } else { Color::WHITE });
+            c.stroke_round_rect(r, 8.0, 0.5, if sel { ACCENT_SOFT_BORDER } else { Color::hex(0xE3E4E8) });
+            if sel {
+                c.fill_round_rect(Rect::new(r.x + 1.0, r.y + 8.0, 3.0, r.h - 16.0), 1.5, ACCENT);
+            }
+            let label = if layer == 0 { "主层".to_string() } else { format!("Fn 层 {}", layer) };
+            self.draw_text(c, &label, Rect::new(r.x + 12.0, r.y, w - 18.0, r.h), 11.5, sel, if sel { ACCENT_TEXT } else { TEXT }, Align::Left);
+            self.hits.push(Hit { rect: r, act: Act::Layer(layer), cursor: 1 });
+            y += 38.0;
         }
     }
 
@@ -2957,57 +2993,37 @@ impl Ui {
     }
 
     fn paint_keymap(&mut self, c: &Canvas, body: Rect) {
-        // —— 上：整宽键盘卡（与 NUT75 同一套骨架：头行 + 键盘 + 底部层 tab）——
-        let kb = Rect::new(body.x, body.y, body.w, 384.0);
+        // —— 上：整宽键盘卡（Wooting 的键盘区：键盘居中 + 右侧层列）——
+        let kb = Rect::new(body.x, body.y, body.w, 372.0);
         self.draw_card(c, kb);
-        self.draw_text(c, "75% · 81 键", Rect::new(kb.x + 20.0, kb.y + 10.0, 200.0, 26.0), 12.0, true, TEXT_SUB, Align::Left);
+        self.draw_text(c, "75% · 81 键", Rect::new(kb.x + 20.0, kb.y + 12.0, 200.0, 24.0), 12.0, true, TEXT_SUB, Align::Left);
 
-        // 右上：「恢复全部默认」（二次确认） + 未写入提示
-        let b_all = Rect::new(kb.right() - 20.0 - 96.0, kb.y + 9.0, 96.0, 26.0);
+        // 右上：「恢复全部默认」（二次确认）
+        let b_all = Rect::new(kb.right() - 20.0 - 104.0, kb.y + 8.0, 104.0, 28.0);
         if self.restore_all_confirm {
             c.fill_round_rect(b_all, 6.0, DANGER);
-            self.draw_text(c, "再点确认恢复", b_all, 12.0, true, Color::WHITE, Align::Center);
+            self.draw_text(c, "再点确认恢复", b_all, 11.5, true, Color::WHITE, Align::Center);
         } else {
             let hover = b_all.contains(self.mouse.0, self.mouse.1);
             c.fill_round_rect(b_all, 6.0, if hover { CONTROL_HOVER } else { CONTROL_BG });
             c.stroke_round_rect(b_all, 6.0, 0.5, CONTROL_BORDER);
-            self.draw_text(c, "恢复全部默认", b_all, 12.0, false, TEXT, Align::Center);
+            self.draw_text(c, "恢复全部默认", b_all, 11.5, false, TEXT, Align::Center);
         }
         self.hits.push(Hit { rect: b_all, act: Act::RestoreAll, cursor: 1 });
 
         if self.dirty_keys {
-            c.fill_circle(b_all.x - 8.0 - 130.0, kb.y + 22.0, 3.0, ACCENT);
-            self.draw_text(c, "有未写入的改动", Rect::new(b_all.x - 8.0 - 126.0, kb.y + 10.0, 130.0, 24.0), 12.0, true, ACCENT_TEXT, Align::Left);
+            c.fill_circle(b_all.x - 14.0, kb.y + 22.0, 3.0, ACCENT);
+            self.draw_text(c, "未写入", Rect::new(b_all.x - 60.0, kb.y + 12.0, 44.0, 22.0), 11.5, true, ACCENT_TEXT, Align::Right);
         }
 
-        let board_area = Rect::new(kb.x + 20.0, kb.y + 42.0, kb.w - 40.0, 296.0);
+        let rail_w = 110.0;
+        let board_area = Rect::new(kb.x + 14.0, kb.y + 38.0, kb.w - 28.0 - rail_w, kb.h - 56.0);
         self.draw_board(c, board_area, None, BoardClick::Slot);
+        self.draw_layer_rail(c, kb);
 
-        // —— 底部层切换：6 层横排 tab 条（第 1 层是默认编辑层）——
-        let ly = kb.bottom() - 44.0;
-        let mut lx = kb.x + 20.0;
-        let tab_w = 66.0;
-        for layer in 0..LAYERS {
-            let r = Rect::new(lx, ly, tab_w, 30.0);
-            let sel = layer == self.layer;
-            let hover = r.contains(self.mouse.0, self.mouse.1) && !sel;
-            let (bg, fg, bd) = if sel {
-                (ACCENT_SOFT, ACCENT_TEXT, ACCENT_SOFT_BORDER)
-            } else if hover {
-                (Color::hex(0xEDF6FF), TEXT, ACCENT_SOFT_BORDER)
-            } else {
-                (CONTROL_BG, TEXT, CONTROL_BORDER)
-            };
-            c.fill_round_rect(r, 7.0, bg);
-            c.stroke_round_rect(r, 7.0, 0.5, bd);
-            self.draw_text(c, &format!("第 {} 层", layer + 1), r, 12.0, sel, fg, Align::Center);
-            self.hits.push(Hit { rect: r, act: Act::Layer(layer), cursor: 1 });
-            lx += tab_w + 6.0;
-        }
-
-        // 旋钮与屏幕都在「工坊」页，这里保持纯按键的区域
-        let top = kb.bottom() + 12.0;
-
+        // —— 下：Quick Settings（键值 + 选中的键）——
+        let top = kb.bottom() + 34.0;
+        self.section_label(c, "快速设置", body.x + 2.0, top - 24.0);
         self.draw_chooser(c, top, body);
     }
 }
@@ -3036,192 +3052,26 @@ impl Ui {
     fn base_mode(&self) -> bool { self.light_cat == 1 && self.sel_layer == 0 && self.engine.layers[0].effect == RtEffect::StaticBase }
 
     fn paint_lighting(&mut self, c: &Canvas, body: Rect) {
-        // —— 左：灯效库（一级分类 + 固件分组 + 单行灯效名）——
-        let left_w = 360.0;
-        let left = Rect::new(body.x, body.y, left_w, body.h);
-        self.draw_card(c, left);
-        let left_count = match self.light_cat {
-            0 => format!("{} 款", EFFECTS.len()),
-            _ => format!("{} 层", r75_light::LAYERS),
-        };
-        self.card_head(c, left, "灯效库", &left_count);
-
-
-        let cats = ["固件灯效", "软件效果"];
-        let cw = (left.w - 36.0 - 12.0 - 84.0) / 2.0;
-        for (i, name) in cats.iter().enumerate() {
-            let r = Rect::new(left.x + 18.0 + i as f32 * (cw + 6.0), left.y + 42.0, cw, 30.0);
-            let sel = self.light_cat == i;
-            let hover = r.contains(self.mouse.0, self.mouse.1) && !sel;
-            let (bg, fg, bd) = if sel {
-                (ACCENT_SOFT, ACCENT_TEXT, ACCENT_SOFT_BORDER)
-            } else if hover {
-                (Color::hex(0xEDF6FF), TEXT, ACCENT_SOFT_BORDER)
-            } else {
-                (CONTROL_BG, TEXT, CONTROL_BORDER)
-            };
-            c.fill_round_rect(r, 7.0, bg);
-            c.stroke_round_rect(r, 7.0, 0.5, bd);
-            self.draw_text(c, name, r, 12.0, sel, fg, Align::Center);
-            self.hits.push(Hit { rect: r, act: Act::LightCat(i), cursor: 1 });
-        }
-        // 软件效果总开关
-        let sw_r = Rect::new(left.right() - 96.0, left.y + 42.0, 78.0, 30.0);
-        let sw_sel = self.streaming;
-        c.fill_round_rect(sw_r, 7.0, if sw_sel { ACCENT_SOFT } else { CONTROL_BG });
-        c.stroke_round_rect(sw_r, 7.0, 0.5, if sw_sel { ACCENT_SOFT_BORDER } else { CONTROL_BORDER });
-        self.draw_text(c, if sw_sel { "推流中" } else { "已停止" }, sw_r, 11.5, sw_sel, if sw_sel { ACCENT_TEXT } else { TEXT_SUB }, Align::Center);
-        self.hits.push(Hit { rect: sw_r, act: Act::ToggleStream, cursor: 1 });
-
-        let mut list_top = left.y + 84.0;
-        if self.light_cat == 0 {
-            let names = ["全部", "基础", "彩虹", "动感", "随机", "按键响应", "星语"];
-            let gw = (left.w - 36.0 - 6.0 * 4.0) / 7.0;
-            for (i, name) in names.iter().enumerate() {
-                let r = Rect::new(left.x + 18.0 + i as f32 * (gw + 4.0), left.y + 80.0, gw, 26.0);
-                let sel = self.light_group == i;
-                let hover = r.contains(self.mouse.0, self.mouse.1) && !sel;
-                let bg = if sel { ACCENT_SOFT } else if hover { CONTROL_HOVER } else { Color::hex(0xF7F7F9) };
-                c.fill_round_rect(r, 6.0, bg);
-                self.draw_text(c, name, r, 10.5, sel, if sel { ACCENT_TEXT } else { TEXT_SUB }, Align::Center);
-                self.hits.push(Hit { rect: r, act: Act::LightGroup(i), cursor: 1 });
-            }
-            list_top = left.y + 116.0;
-        }
-
-        let list = Rect::new(left.x + 8.0, list_top, left.w - 16.0, (left.bottom() - list_top - 62.0).max(60.0));
-        let row_h = 34.0;
-        match self.light_cat {
-            0 => {
-                let items: Vec<&light::Effect> = EFFECTS
-                    .iter()
-                    .filter(|e| self.light_group == 0 || light::EFFECT_GROUPS.get(self.light_group - 1) == Some(&e.group))
-                    .collect();
-                let total = items.len() as f32 * row_h;
-                let off = self.scroll_of(ScrollArea::Effects).min((total - list.h).max(0.0));
-                let clip = c.clip(list);
-                let mut y = list.y - off;
-                for e in items {
-                    let r = Rect::new(list.x + 4.0, y + 2.0, list.w - 8.0, row_h - 4.0);
-                    if r.bottom() > list.y && r.y < list.bottom() {
-                        let on = self.light.mode == e.id && self.light_cat == 0;
-                        let hover = r.contains(self.mouse.0, self.mouse.1);
-                        if on {
-                            c.fill_round_rect(r, 8.0, ACCENT_SOFT);
-                            c.stroke_round_rect(r, 8.0, 0.5, ACCENT_SOFT_BORDER);
-                        } else if hover {
-                            c.fill_round_rect(r, 8.0, CONTROL_HOVER);
-                        }
-                        // 色点：按灯效 id 取一个代表色
-                        let (rr, gg, bb) = light::hsv_to_rgb(e.id.wrapping_mul(11), 190, 230);
-                        c.fill_circle(r.x + 16.0, r.y + r.h / 2.0, 4.5, Color::rgb(rr, gg, bb));
-                        self.draw_text(c, e.name, Rect::new(r.x + 30.0, r.y, r.w - 40.0, r.h), 12.5, on, if on { ACCENT_TEXT } else { TEXT }, Align::Left);
-                        self.hits.push(Hit { rect: r, act: Act::EffectPick(e.id), cursor: 1 });
-                    }
-                    y += row_h;
-                }
-                c.restore(clip);
-            }
-            1 => {
-                // 图层栈：三张卡竖排，点卡片切换当前编辑层
-                let names = ["底色层", "前景层 1", "前景层 2"];
-                let mut y = list.y + 2.0;
-                for i in 0..r75_light::LAYERS {
-                    let l = self.engine.layers[i];
-                    let r = Rect::new(list.x + 4.0, y, list.w - 8.0, 110.0);
-                    let sel = self.sel_layer == i;
-                    c.fill_round_rect(r, 10.0, if sel { Color::hex(0xF2F8FF) } else { Color::hex(0xFBFBFC) });
-                    c.stroke_round_rect(r, 10.0, if sel { 1.2 } else { 0.5 }, if sel { ACCENT } else { CARD_BORDER });
-                    self.draw_text(c, &format!("{} · {}", i + 1, names[i]), Rect::new(r.x + 14.0, r.y + 9.0, 150.0, 20.0), 12.5, true, if sel { ACCENT_TEXT } else { TEXT }, Align::Left);
-                    let tg = Rect::new(r.right() - 62.0, r.y + 8.0, 44.0, 22.0);
-                    self.toggle(c, tg, l.on, Act::LayerOn(i as u8));
-                    self.draw_text(c, l.effect.name(), Rect::new(r.x + 14.0, r.y + 34.0, r.w - 28.0, 20.0), 12.0, false, TEXT, Align::Left);
-                    let meta = format!("{} · 速度 {:.1} · 宽度 {:.2}", l.blend.name(), l.speed, l.width);
-                    self.draw_text(c, &meta, Rect::new(r.x + 14.0, r.y + 56.0, r.w - 28.0, 18.0), 10.0, false, TEXT_DIM, Align::Left);
-                    let bar = Rect::new(r.x + 14.0, r.y + 84.0, r.w - 28.0, 6.0);
-                    c.fill_round_rect(bar, 3.0, Color::hex(0xEBEBF0));
-                    let fill = bar.w * l.level.clamp(0.0, 1.0);
-                    if fill > 0.5 {
-                        c.fill_round_rect(Rect::new(bar.x, bar.y, fill, 6.0), 3.0, if l.on { ACCENT } else { Color::hex(0xC4C6CC) });
-                    }
-                    self.hits.push(Hit { rect: r, act: Act::LayerSel(i as u8), cursor: 1 });
-                    y += 118.0;
-                }
-
-                // 预设主题：一键换整套三层配置
-                let mut ty = y + 2.0;
-                self.draw_text(c, "预设主题", Rect::new(list.x + 12.0, ty, 120.0, 18.0), 11.0, true, TEXT_SUB, Align::Left);
-                ty += 22.0;
-                let tw = (list.w - 8.0 - 12.0) / 3.0;
-                for (i, th) in r75_light::THEMES.iter().enumerate() {
-                    let r = Rect::new(list.x + 4.0 + (i % 3) as f32 * (tw + 4.0), ty + (i / 3) as f32 * 30.0, tw, 26.0);
-                    let hover = r.contains(self.mouse.0, self.mouse.1);
-                    let cur = self.engine.layers[0].effect == th.layers[0].effect
-                        && self.engine.layers[1].effect == th.layers[1].effect;
-                    let bg = if cur { ACCENT_SOFT } else if hover { CONTROL_HOVER } else { Color::hex(0xF7F7F9) };
-                    c.fill_round_rect(r, 7.0, bg);
-                    c.stroke_round_rect(r, 7.0, 0.5, if cur { ACCENT_SOFT_BORDER } else { CONTROL_BORDER });
-                    self.draw_text(c, th.name, r, 10.5, cur, if cur { ACCENT_TEXT } else { TEXT }, Align::Center);
-                    self.hits.push(Hit { rect: r, act: Act::ThemePick(i), cursor: 1 });
-                }
-            }
-            _ => {
-                let notes = [
-                    "在右侧键盘上点灯位即可选中 / 取消",
-                    "点色块只会给已选中的灯位上色",
-                    "未选中的灯位继续跟随当前固件灯效",
-                    "写设备时同时下发颜色（参数 48）",
-                    "与静态标记（参数 49），共 246 + 82 字节",
-                ];
-                let mut y = list.y + 4.0;
-                for n in notes {
-                    self.draw_text(c, n, Rect::new(list.x + 12.0, y, list.w - 24.0, 20.0), 11.5, false, TEXT_SUB, Align::Left);
-                    y += 26.0;
-                }
-            }
-        }
-        let rows_now = match self.light_cat {
-            0 => EFFECTS
-                .iter()
-                .filter(|e| self.light_group == 0 || light::EFFECT_GROUPS.get(self.light_group - 1) == Some(&e.group))
-                .count(),
-            _ => 0,
-        };
-        let total_h = rows_now as f32 * row_h;
-        if total_h > list.h + 0.5 {
-            let track = Rect::new(list.right() - 3.0, list.y + 2.0, 3.0, list.h - 4.0);
-            c.fill_round_rect(track, 1.5, Color::hex(0xE8E8EC));
-            let off = self.scroll_of(ScrollArea::Effects).min(total_h - list.h);
-            let vis = (list.h / total_h).clamp(0.12, 1.0);
-            let th = track.h * vis;
-            let ty = track.y + (track.h - th) * (off / (total_h - list.h)).clamp(0.0, 1.0);
-            c.fill_round_rect(Rect::new(track.x, ty, 3.0, th), 1.5, Color::hex(0xA8AAB4));
-        }
-        self.hits.push(Hit { rect: list, act: Act::Scroll(ScrollArea::Effects), cursor: 0 });
-
-
-        // —— 右：深色预览卡 + 参数区 ——
-        let right = Rect::new(left.right() + 16.0, body.y, body.w - left_w - 16.0, body.h);
-        self.draw_card(c, right);
-
-        let pv = Rect::new(right.x + 16.0, right.y + 16.0, right.w - 32.0, 300.0);
+        // ================= 上：整宽深色键盘预览（Wooting 的键盘区） =================
+        let pv_card = Rect::new(body.x, body.y, body.w, 366.0);
+        self.draw_card(c, pv_card);
+        let pv = Rect::new(pv_card.x + 14.0, pv_card.y + 12.0, pv_card.w - 28.0, pv_card.h - 24.0);
         c.fill_round_rect(pv, 12.0, Color::hex(0x1C2024));
-        let (title, sub, tag) = if self.base_mode() {
-            ("逐键底色 · 层 1".to_string(), "点灯位选中，再点色块上色；上层效果会盖在它上面".to_string(), "上色中")
+
+        let (title, tag) = if self.base_mode() {
+            ("逐键底色".to_string(), "上色中")
         } else if self.light_cat == 1 {
             let l = self.engine.layers[self.sel_layer];
             let tag = if !l.on { "层已关" } else if self.streaming { "推流中" } else { "待开始" };
-            (format!("层 {} · {}", self.sel_layer + 1, l.effect.name()), l.effect.desc().to_string(), tag)
+            (format!("{}", l.effect.name()), tag)
         } else {
             let e = light::effect(self.light.mode).unwrap_or(&EFFECTS[0]);
-            (e.name.to_string(), e.desc.to_string(), if self.light.enabled { "固件运行" } else { "已关闭" })
+            (e.name.to_string(), if self.light.enabled { "固件运行" } else { "已关闭" })
         };
-        self.draw_text(c, &title, Rect::new(pv.x + 18.0, pv.y + 10.0, 320.0, 26.0), 15.5, true, Color::WHITE, Align::Left);
-        let tag_w = 84.0;
-        let tag_r = Rect::new(pv.right() - 18.0 - tag_w, pv.y + 12.0, tag_w, 24.0);
-        c.fill_round_rect(tag_r, 12.0, Color::hex(0x2E343B));
-        self.draw_text(c, tag, tag_r, 11.0, false, Color::hex(0xC9CED6), Align::Center);
-        self.draw_text(c, &sub, Rect::new(pv.x + 18.0, pv.y + 36.0, pv.w - 36.0, 18.0), 11.5, false, Color::hex(0x9BA1AA), Align::Left);
+        self.draw_text(c, &title, Rect::new(pv.x + 16.0, pv.y + 8.0, 420.0, 24.0), 14.5, true, Color::WHITE, Align::Left);
+        let tag_r = Rect::new(pv.right() - 16.0 - 80.0, pv.y + 9.0, 80.0, 22.0);
+        c.fill_round_rect(tag_r, 11.0, Color::hex(0x2E343B));
+        self.draw_text(c, tag, tag_r, 10.5, false, Color::hex(0xC9CED6), Align::Center);
 
         let mut static_copy = self.static_colors;
         for (i, sel) in self.static_sel.iter().enumerate() {
@@ -3238,31 +3088,199 @@ impl Ui {
         } else {
             Some(&fw_copy)
         };
-        self.draw_board(c, Rect::new(pv.x + 10.0, pv.y + 58.0, pv.w - 20.0, pv.h - 66.0), colors, if self.base_mode() { BoardClick::Static } else { BoardClick::None });
+        self.draw_board(
+            c,
+            Rect::new(pv.x + 10.0, pv.y + 34.0, pv.w - 20.0, pv.h - 42.0),
+            colors,
+            if self.base_mode() { BoardClick::Static } else { BoardClick::None },
+        );
 
-        // 参数区
-        let y0 = pv.bottom() + 14.0;
+        // ================= 下：左效果库 / 右参数 =================
+        let top = pv_card.bottom() + 16.0;
+        let h = (body.bottom() - top).max(180.0);
+        let left_w = 452.0;
+        let left = Rect::new(body.x, top, left_w, h);
+        let right = Rect::new(left.right() + 16.0, top, body.w - left_w - 16.0, h);
+        self.draw_card(c, left);
+        self.draw_card(c, right);
+
+        // 分类切换（固件 / 软件）
+        let cats = ["固件灯效", "软件效果"];
+        let cw = (left.w - 36.0 - 8.0 - 88.0) / 2.0;
+        for (i, name) in cats.iter().enumerate() {
+            let r = Rect::new(left.x + 18.0 + i as f32 * (cw + 6.0), left.y + 12.0, cw, 28.0);
+            let sel = self.light_cat == i;
+            let hover = r.contains(self.mouse.0, self.mouse.1) && !sel;
+            let (bg, fg, bd) = if sel {
+                (ACCENT_SOFT, ACCENT_TEXT, ACCENT_SOFT_BORDER)
+            } else if hover {
+                (CONTROL_HOVER, TEXT, CONTROL_BORDER)
+            } else {
+                (CONTROL_BG, TEXT, CONTROL_BORDER)
+            };
+            c.fill_round_rect(r, 7.0, bg);
+            c.stroke_round_rect(r, 7.0, 0.5, bd);
+            self.draw_text(c, name, r, 11.5, sel, fg, Align::Center);
+            self.hits.push(Hit { rect: r, act: Act::LightCat(i), cursor: 1 });
+        }
+        let sw_r = Rect::new(left.right() - 18.0 - 82.0, left.y + 12.0, 82.0, 28.0);
+        let sw_sel = self.streaming;
+        c.fill_round_rect(sw_r, 7.0, if sw_sel { ACCENT_SOFT } else { CONTROL_BG });
+        c.stroke_round_rect(sw_r, 7.0, 0.5, if sw_sel { ACCENT_SOFT_BORDER } else { CONTROL_BORDER });
+        self.draw_text(c, if sw_sel { "推流中" } else { "已停止" }, sw_r, 10.5, sw_sel, if sw_sel { ACCENT_TEXT } else { TEXT_SUB }, Align::Center);
+        self.hits.push(Hit { rect: sw_r, act: Act::ToggleStream, cursor: 1 });
+
+        let mut list_top = left.y + 50.0;
+        if self.light_cat == 0 {
+            let names = ["全部", "基础", "彩虹", "动感", "随机", "按键响应", "星语"];
+            let gw = (left.w - 36.0 - 6.0 * 4.0) / 7.0;
+            for (i, name) in names.iter().enumerate() {
+                let r = Rect::new(left.x + 18.0 + i as f32 * (gw + 4.0), left.y + 48.0, gw, 24.0);
+                let sel = self.light_group == i;
+                let hover = r.contains(self.mouse.0, self.mouse.1) && !sel;
+                let bg = if sel { ACCENT_SOFT } else if hover { CONTROL_HOVER } else { Color::hex(0xF7F7F9) };
+                c.fill_round_rect(r, 6.0, bg);
+                self.draw_text(c, name, r, 9.5, sel, if sel { ACCENT_TEXT } else { TEXT_SUB }, Align::Center);
+                self.hits.push(Hit { rect: r, act: Act::LightGroup(i), cursor: 1 });
+            }
+            list_top = left.y + 80.0;
+        }
+
+        let list = Rect::new(left.x + 10.0, list_top, left.w - 20.0, (left.bottom() - list_top - 10.0).max(60.0));
+        match self.light_cat {
+            0 => {
+                // Wooting 的 preset effects 网格：四列小卡，带代表色点
+                let items: Vec<&light::Effect> = EFFECTS
+                    .iter()
+                    .filter(|e| self.light_group == 0 || light::EFFECT_GROUPS.get(self.light_group - 1) == Some(&e.group))
+                    .collect();
+                let cols = 3usize;
+                let gap = 6.0;
+                let cw2 = (list.w - (cols as f32 - 1.0) * gap) / cols as f32;
+                let ch = 36.0;
+                let rows = (items.len() + cols - 1) / cols;
+                let total = rows as f32 * (ch + gap);
+                let off = self.scroll_of(ScrollArea::Effects).min((total - list.h).max(0.0));
+                let clip = c.clip(list);
+                for (idx, e) in items.iter().enumerate() {
+                    let r = Rect::new(
+                        list.x + (idx % cols) as f32 * (cw2 + gap),
+                        list.y - off + (idx / cols) as f32 * (ch + gap),
+                        cw2,
+                        ch,
+                    );
+                    if r.bottom() > list.y && r.y < list.bottom() {
+                        let on = self.light.mode == e.id && self.light_cat == 0;
+                        let hover = r.contains(self.mouse.0, self.mouse.1);
+                        let bg = if on { ACCENT_SOFT } else if hover { CONTROL_HOVER } else { Color::WHITE };
+                        c.fill_round_rect(r, 8.0, bg);
+                        c.stroke_round_rect(r, 8.0, if on { 1.0 } else { 0.5 }, if on { ACCENT } else { Color::hex(0xE3E4E8) });
+                        let (rr, gg, bb) = light::hsv_to_rgb(e.id.wrapping_mul(11), 190, 230);
+                        c.fill_circle(r.x + 13.0, r.y + r.h / 2.0, 4.0, Color::rgb(rr, gg, bb));
+                        let name = if e.name.chars().count() > 6 {
+                            e.name.chars().take(6).collect::<String>()
+                        } else {
+                            e.name.to_string()
+                        };
+                        self.draw_text(c, &name, Rect::new(r.x + 24.0, r.y, r.w - 30.0, r.h), 11.0, on, if on { ACCENT_TEXT } else { TEXT }, Align::Left);
+                        self.hits.push(Hit { rect: r, act: Act::EffectPick(e.id), cursor: 1 });
+                    }
+                }
+                c.restore(clip);
+                let total_h = total;
+                if total_h > list.h + 0.5 {
+                    let track = Rect::new(list.right() - 3.0, list.y + 2.0, 3.0, list.h - 4.0);
+                    c.fill_round_rect(track, 1.5, Color::hex(0xE8E8EC));
+                    let o = self.scroll_of(ScrollArea::Effects).min(total_h - list.h);
+                    let vis = (list.h / total_h).clamp(0.12, 1.0);
+                    let th = track.h * vis;
+                    let ty = track.y + (track.h - th) * (o / (total_h - list.h)).clamp(0.0, 1.0);
+                    c.fill_round_rect(Rect::new(track.x, ty, 3.0, th), 1.5, Color::hex(0xA8AAB4));
+                }
+                self.hits.push(Hit { rect: list, act: Act::Scroll(ScrollArea::Effects), cursor: 0 });
+            }
+            1 => {
+                // 图层栈：三层竖排 + 预设主题（放不下时随卡滚动）
+                let names = ["底色层", "前景层 1", "前景层 2"];
+                let clip = c.clip(list);
+                let mut y = list.y + 2.0 - self.scroll_of(ScrollArea::Effects);
+                for i in 0..r75_light::LAYERS {
+                    let l = self.engine.layers[i];
+                    let r = Rect::new(list.x, y, list.w, 84.0);
+                    let sel = self.sel_layer == i;
+                    c.fill_round_rect(r, 10.0, if sel { Color::hex(0xF2F8FF) } else { Color::hex(0xFBFBFC) });
+                    c.stroke_round_rect(r, 10.0, if sel { 1.2 } else { 0.5 }, if sel { ACCENT } else { CARD_BORDER });
+                    self.draw_text(c, &format!("{} · {}", i + 1, names[i]), Rect::new(r.x + 14.0, r.y + 7.0, 150.0, 20.0), 12.0, true, if sel { ACCENT_TEXT } else { TEXT }, Align::Left);
+                    let tg = Rect::new(r.right() - 58.0, r.y + 6.0, 44.0, 22.0);
+                    self.toggle(c, tg, l.on, Act::LayerOn(i as u8));
+                    self.draw_text(c, l.effect.name(), Rect::new(r.x + 14.0, r.y + 27.0, r.w - 28.0, 18.0), 11.0, false, TEXT, Align::Left);
+                    let meta = format!("{} · 速度 {:.1} · 宽度 {:.2}", l.blend.name(), l.speed, l.width);
+                    self.draw_text(c, &meta, Rect::new(r.x + 14.0, r.y + 45.0, r.w - 28.0, 16.0), 9.5, false, TEXT_DIM, Align::Left);
+                    let bar = Rect::new(r.x + 14.0, r.y + 66.0, r.w - 28.0, 5.0);
+                    c.fill_round_rect(bar, 2.5, Color::hex(0xEBEBF0));
+                    let fill = bar.w * l.level.clamp(0.0, 1.0);
+                    if fill > 0.5 {
+                        c.fill_round_rect(Rect::new(bar.x, bar.y, fill, 5.0), 2.5, if l.on { ACCENT } else { Color::hex(0xC4C6CC) });
+                    }
+                    self.hits.push(Hit { rect: r, act: Act::LayerSel(i as u8), cursor: 1 });
+                    y += 90.0;
+                }
+                c.restore(clip);
+                self.hits.push(Hit { rect: list, act: Act::Scroll(ScrollArea::Effects), cursor: 0 });
+            }
+            _ => {
+                let notes = [
+                    "点键盘上的灯位选中 / 取消",
+                    "点色块给已选中的灯位上色",
+                    "未选中的灯位继续跟随固件灯效",
+                    "写入时同时下发 48 / 49 号参数",
+                ];
+                let mut y = list.y + 4.0;
+                for n in notes {
+                    self.draw_text(c, n, Rect::new(list.x + 4.0, y, list.w - 8.0, 20.0), 11.0, false, TEXT_SUB, Align::Left);
+                    y += 24.0;
+                }
+            }
+        }
+
+        // ================= 右卡：参数 =================
+        let x = right.x + 20.0;
+        let w = right.w - 40.0;
+        let y0 = right.y + 34.0;
         if self.base_mode() {
-            let x = right.x + 20.0;
-            let y = y0 + 6.0;
+            let mut px = x;
             for (i, col) in self.palette.iter().enumerate() {
-                let r = Rect::new(x + i as f32 * 44.0, y, 34.0, 34.0);
+                let r = Rect::new(px, y0, 34.0, 34.0);
                 let cc = Color::rgb(col[0], col[1], col[2]);
                 c.fill_round_rect(r, 8.0, cc);
                 c.stroke_round_rect(r, 8.0, 1.0, Color::hex(0xD5D6DC));
                 self.hits.push(Hit { rect: r, act: Act::PalettePick(i), cursor: 1 });
+                px += 42.0;
             }
             let sel_count = self.static_sel.iter().filter(|s| **s).count();
-            self.draw_text(c, &format!("已选 {sel_count} / {LIGHTS} 个灯位"), Rect::new(x, y + 46.0, 300.0, 20.0), 12.0, false, TEXT_SUB, Align::Left);
-            self.btn(c, Rect::new(x, y + 74.0, 128.0, 34.0), "应用到键盘", BtnKind::Primary, Act::ApplyStatic);
-            self.btn(c, Rect::new(x + 140.0, y + 74.0, 128.0, 34.0), "恢复动态灯效", BtnKind::Secondary, Act::ClearStatic);
-            self.btn(c, Rect::new(x + 280.0, y + 74.0, 100.0, 34.0), "全选/反选", BtnKind::Chip, Act::SelectAllLights);
-            self.draw_text(c, "82 个灯位 = 81 颗键 + 1 个 Caps 联动位（46 号始终与 Caps 同色）", Rect::new(x, y + 122.0, right.w - 40.0, 18.0), 11.0, false, TEXT_SUB, Align::Left);
-            self.draw_text(c, "颜色下发到参数 48（82×RGB，246 字节），标记下发到参数 49（82 字节）", Rect::new(x, y + 142.0, right.w - 40.0, 18.0), 11.0, false, TEXT_SUB, Align::Left);
+            self.draw_text(c, &format!("已选 {sel_count} / {LIGHTS} 个灯位"), Rect::new(x, y0 + 52.0, 300.0, 20.0), 11.5, false, TEXT_SUB, Align::Left);
+            self.btn(c, Rect::new(x, y0 + 84.0, 124.0, 32.0), "应用到键盘", BtnKind::Primary, Act::ApplyStatic);
+            self.btn(c, Rect::new(x + 134.0, y0 + 84.0, 124.0, 32.0), "恢复动态灯效", BtnKind::Secondary, Act::ClearStatic);
+            self.btn(c, Rect::new(x + 268.0, y0 + 84.0, 100.0, 32.0), "全选/反选", BtnKind::Chip, Act::SelectAllLights);
+
+            // 预设主题（一键换整套灯效配置）
+            let mut ty = y0 + 136.0;
+            self.section_label(c, "预设主题", x, ty);
+            ty += 28.0;
+            let tw = (w - 16.0) / 3.0;
+            for (i, th) in r75_light::THEMES.iter().enumerate() {
+                let r = Rect::new(x + (i % 3) as f32 * (tw + 8.0), ty + (i / 3) as f32 * 36.0, tw, 30.0);
+                let hover = r.contains(self.mouse.0, self.mouse.1);
+                let cur = self.engine.layers[0].effect == th.layers[0].effect
+                    && self.engine.layers[1].effect == th.layers[1].effect;
+                c.fill_round_rect(r, 8.0, if cur { ACCENT_SOFT } else if hover { CONTROL_HOVER } else { Color::hex(0xF7F7F9) });
+                c.stroke_round_rect(r, 8.0, 0.5, if cur { ACCENT_SOFT_BORDER } else { CONTROL_BORDER });
+                self.draw_text(c, th.name, r, 11.0, cur, if cur { ACCENT_TEXT } else { TEXT }, Align::Center);
+                self.hits.push(Hit { rect: r, act: Act::ThemePick(i), cursor: 1 });
+            }
+            let by = right.bottom() - 44.0;
+            self.btn(c, Rect::new(x, by, 132.0, 30.0), "退出底色编辑", BtnKind::Secondary, Act::LayerBase);
         } else if self.light_cat == 1 {
-            // —— 软件模式：选中层的效果 / 混合 / 参数 / 配色 ——
-            let x = right.x + 20.0;
-            let w = right.w - 40.0;
             let l = self.engine.layers[self.sel_layer];
             let mut ly = y0;
             let cols = 7usize;
@@ -3272,7 +3290,7 @@ impl Ui {
                 let on = l.effect == *fx;
                 self.btn(c, r, fx.name(), if on { BtnKind::ChipOn } else { BtnKind::Chip }, Act::LayerFx(i));
             }
-            ly += ((r75_light::EFFECT_ORDER.len() + cols - 1) / cols) as f32 * 29.0 + 8.0;
+            ly += ((r75_light::EFFECT_ORDER.len() + cols - 1) / cols) as f32 * 29.0 + 10.0;
 
             self.draw_text(c, "混合", Rect::new(x, ly + 1.0, 36.0, 24.0), 11.0, false, TEXT_SUB, Align::Left);
             for (i, b) in r75_light::BLENDS.iter().enumerate() {
@@ -3282,33 +3300,27 @@ impl Ui {
             }
             let r = Rect::new(x + 40.0 + 4.0 * 66.0 + 8.0, ly, 56.0, 25.0);
             self.btn(c, r, if l.reverse { "反向" } else { "正向" }, if l.reverse { BtnKind::ChipOn } else { BtnKind::Chip }, Act::Direction(l.reverse));
-            // 复制到下一层：叠法最常用的动作，先搬一份再改相位
-            self.btn(c, Rect::new(r.right() + 10.0 + 96.0, ly, 104.0, 25.0), "复制到下一层", BtnKind::Chip, Act::LayerCopy);
+            self.btn(c, Rect::new(r.right() + 10.0, ly, 104.0, 25.0), "复制到下一层", BtnKind::Chip, Act::LayerCopy);
             ly += 56.0;
 
             let sw = (w - 24.0) / 3.0;
             self.slider(c, Rect::new(x, ly, sw, 12.0), l.level.clamp(0.0, 1.0), Slider::LLevel, "层亮度", &format!("{:.0}%", l.level * 100.0));
             self.slider(c, Rect::new(x + sw + 12.0, ly, sw, 12.0), ((l.speed - 0.2) / 2.8).clamp(0.0, 1.0), Slider::RtSpeed, "速度", &format!("{:.1}", l.speed));
             self.slider(c, Rect::new(x + 2.0 * (sw + 12.0), ly, sw, 12.0), ((l.width - 0.04) / 0.30).clamp(0.0, 1.0), Slider::LWidth, "响应宽度", &format!("{:.2}", l.width));
-            ly += 38.0;
+            ly += 42.0;
 
-            // 第二行：相位 / 平移 / 音频频段（更细的叠法都在这一行）
-            let tw = (w - 24.0) / 3.0;
-            self.slider(c, Rect::new(x, ly, tw, 12.0), ((l.phase + 4.0) / 8.0).clamp(0.0, 1.0), Slider::LPhase, "相位", &format!("{:+.1}s", l.phase));
-            self.slider(c, Rect::new(x + tw + 12.0, ly, tw, 12.0), (l.pan + 0.5).clamp(0.0, 1.0), Slider::LPan, "平移", &format!("{:+.2}", l.pan));
-            let bx = x + 2.0 * (tw + 12.0);
+            self.slider(c, Rect::new(x, ly, sw, 12.0), ((l.phase + 4.0) / 8.0).clamp(0.0, 1.0), Slider::LPhase, "相位", &format!("{:+.1}s", l.phase));
+            self.slider(c, Rect::new(x + sw + 12.0, ly, sw, 12.0), (l.pan + 0.5).clamp(0.0, 1.0), Slider::LPan, "平移", &format!("{:+.2}", l.pan));
+            let bx = x + 2.0 * (sw + 12.0);
             if l.effect.needs_audio() {
-                self.draw_text(c, "听哪一段", Rect::new(bx, ly - 20.0, 120.0, 18.0), 12.5, false, TEXT_SUB, Align::Left);
                 let names = ["全频", "低频", "中频", "高频"];
                 for (i, n) in names.iter().enumerate() {
-                    let rr = Rect::new(bx + i as f32 * 48.0, ly - 6.0, 44.0, 24.0);
+                    let rr = Rect::new(bx + i as f32 * 46.0, ly - 8.0, 42.0, 24.0);
                     let on = l.band as usize == i;
                     self.btn(c, rr, n, if on { BtnKind::ChipOn } else { BtnKind::Chip }, Act::BandPick(i));
                 }
-            } else {
-                self.draw_text(c, "听哪一段 · 只有音频效果才用", Rect::new(bx, ly - 8.0, 260.0, 20.0), 11.5, false, TEXT_DIM, Align::Left);
             }
-            ly += 38.0;
+            ly += 44.0;
 
             self.draw_text(c, "配色", Rect::new(x, ly + 2.0, 36.0, 24.0), 11.0, false, TEXT_SUB, Align::Left);
             for (i, p) in r75_light::PALETTES.iter().enumerate() {
@@ -3319,48 +3331,40 @@ impl Ui {
                 c.stroke_round_rect(rr, 7.0, if sel { 2.0 } else { 0.8 }, if sel { ACCENT } else { Color::hex(0xD5D6DC) });
                 self.hits.push(Hit { rect: rr, act: Act::PalettePick(i), cursor: 1 });
             }
-            let (a_txt, a_col) = if self.audio.attached {
-                ("声音 ✓".to_string(), GOOD)
-            } else {
-                ("声音未接".to_string(), TEXT_DIM)
-            };
+            let (a_txt, a_col) = if self.audio.attached { ("声音 ✓".to_string(), GOOD) } else { ("声音未接".to_string(), TEXT_DIM) };
             let ar = Rect::new(x + 40.0 + 8.0 * 36.0 + 6.0, ly + 1.0, 74.0, 26.0);
-            self.draw_text(c, &a_txt, Rect::new(ar.x, ar.y, 74.0, 26.0), 10.5, false, a_col, Align::Left);
-            self.hits.push(Hit { rect: Rect::new(ar.x, ar.y, 74.0, 26.0), act: Act::AudioAttach, cursor: 1 });
+            self.draw_text(c, &a_txt, ar, 10.0, false, a_col, Align::Left);
+            self.hits.push(Hit { rect: ar, act: Act::AudioAttach, cursor: 1 });
 
-            let by = right.bottom() - 52.0;
-            self.toggle(c, Rect::new(x, by + 6.0, 44.0, 24.0), self.streaming, Act::ToggleStream);
-            self.draw_text(c, if self.streaming { "软件效果运行中" } else { "软件效果已停止" }, Rect::new(x + 56.0, by + 6.0, 200.0, 24.0), 12.0, false, TEXT_SUB, Align::Left);
-            self.btn(c, Rect::new(x + 236.0, by + 2.0, 132.0, 32.0), "编辑逐键底色", BtnKind::Secondary, Act::LayerBase);
+            let by = right.bottom() - 44.0;
+            self.toggle(c, Rect::new(x, by + 4.0, 44.0, 22.0), self.streaming, Act::ToggleStream);
+            self.draw_text(c, if self.streaming { "软件效果运行中" } else { "软件效果已停止" }, Rect::new(x + 54.0, by + 4.0, 200.0, 22.0), 11.5, false, TEXT_SUB, Align::Left);
+            self.btn(c, Rect::new(x + 232.0, by, 124.0, 30.0), "编辑逐键底色", BtnKind::Secondary, Act::LayerBase);
         } else {
-            let col_w = (right.w - 60.0) / 2.0;
-            let lx = right.x + 20.0;
-            let rx = lx + col_w + 20.0;
-            self.slider(c, Rect::new(lx, y0 + 24.0, col_w, 12.0), self.light.v as f32 / 240.0, Slider::Val, "亮度", &format!("{}", self.light.v));
-            self.slider(c, Rect::new(rx, y0 + 24.0, col_w, 12.0), self.light.speed as f32 / 255.0, Slider::Speed, "速度", &format!("{}", self.light.speed));
-            self.slider(c, Rect::new(lx, y0 + 66.0, col_w, 12.0), self.light.h as f32 / 255.0, Slider::Hue, "色相 H", &format!("{}", self.light.h));
-            self.slider(c, Rect::new(rx, y0 + 66.0, col_w, 12.0), self.light.s as f32 / 255.0, Slider::Sat, "饱和度 S", &format!("{}", self.light.s));
+            let col_w = (w - 24.0) / 2.0;
+            let rx = x + col_w + 24.0;
+            self.slider(c, Rect::new(x, y0 + 20.0, col_w, 12.0), self.light.v as f32 / 240.0, Slider::Val, "亮度", &format!("{}", self.light.v));
+            self.slider(c, Rect::new(rx, y0 + 20.0, col_w, 12.0), self.light.speed as f32 / 255.0, Slider::Speed, "速度", &format!("{}", self.light.speed));
+            self.slider(c, Rect::new(x, y0 + 62.0, col_w, 12.0), self.light.h as f32 / 255.0, Slider::Hue, "色相 H", &format!("{}", self.light.h));
+            self.slider(c, Rect::new(rx, y0 + 62.0, col_w, 12.0), self.light.s as f32 / 255.0, Slider::Sat, "饱和度 S", &format!("{}", self.light.s));
 
-            // 配色模式 + 方向
             let my = y0 + 108.0;
-            self.draw_text(c, "配色模式", Rect::new(lx, my, 80.0, 28.0), 12.0, false, TEXT_SUB, Align::Left);
+            self.draw_text(c, "配色模式", Rect::new(x, my, 80.0, 28.0), 11.5, false, TEXT_SUB, Align::Left);
             let modes = ["单色", "渐变", "彩虹", "纵向"];
             for (i, name) in modes.iter().enumerate() {
-                let r = Rect::new(lx + 84.0 + i as f32 * 76.0, my, 72.0, 28.0);
+                let r = Rect::new(x + 84.0 + i as f32 * 76.0, my, 72.0, 28.0);
                 self.btn(c, r, name, if self.light.color_mode as usize == i { BtnKind::ChipOn } else { BtnKind::Chip }, Act::ColorMode(i as u8));
             }
-            self.draw_text(c, "方向", Rect::new(lx, my + 36.0, 80.0, 28.0), 12.0, false, TEXT_SUB, Align::Left);
+            self.draw_text(c, "方向", Rect::new(x, my + 38.0, 80.0, 28.0), 11.5, false, TEXT_SUB, Align::Left);
             for (i, name) in ["左右", "上下"].iter().enumerate() {
-                let r = Rect::new(lx + 84.0 + i as f32 * 76.0, my + 36.0, 72.0, 28.0);
+                let r = Rect::new(x + 84.0 + i as f32 * 76.0, my + 38.0, 72.0, 28.0);
                 self.btn(c, r, name, if self.light.direction as usize == i { BtnKind::ChipOn } else { BtnKind::Chip }, Act::Direction(i == 1));
             }
 
-            // 底部：开关 + 恢复默认参数 + 主操作
-            let by = right.bottom() - 52.0;
-            self.toggle(c, Rect::new(lx, by + 6.0, 44.0, 24.0), self.light.enabled, Act::ToggleLight);
-            self.draw_text(c, if self.light.enabled { "灯效已开启" } else { "灯效已关闭" }, Rect::new(lx + 56.0, by + 6.0, 160.0, 24.0), 12.0, false, TEXT_SUB, Align::Left);
-            self.btn(c, Rect::new(lx + 220.0, by + 2.0, 116.0, 32.0), "恢复默认参数", BtnKind::Secondary, Act::ResetLightParams);
-            // 主操作统一在页头右上角，卡内不再重复放同一个按钮
+            let by = right.bottom() - 44.0;
+            self.toggle(c, Rect::new(x, by + 4.0, 44.0, 22.0), self.light.enabled, Act::ToggleLight);
+            self.draw_text(c, if self.light.enabled { "灯效已开启" } else { "灯效已关闭" }, Rect::new(x + 54.0, by + 4.0, 140.0, 22.0), 11.5, false, TEXT_SUB, Align::Left);
+            self.btn(c, Rect::new(x + 210.0, by, 112.0, 30.0), "恢复默认参数", BtnKind::Secondary, Act::ResetLightParams);
         }
     }
 }
@@ -3370,14 +3374,14 @@ impl Ui {
 impl Ui {
     fn paint_macro(&mut self, c: &Canvas, body: Rect) {
         // —— 上：键盘热区（点键 = 把当前宏绑到这个键）——
-        let kb = Rect::new(body.x, body.y, body.w, 298.0);
+        let kb = Rect::new(body.x, body.y, body.w, 348.0);
         self.draw_card(c, kb);
-        self.draw_text(c, "点键盘上的键，把当前宏绑上去", Rect::new(kb.x + 20.0, kb.y + 10.0, 420.0, 26.0), 12.0, true, TEXT_SUB, Align::Left);
+        self.draw_text(c, "点键盘上的键，把当前宏绑上去", Rect::new(kb.x + 20.0, kb.y + 10.0, 420.0, 26.0), 11.5, false, TEXT_SUB, Align::Left);
         let info = format!("宏 {} · {} 动作", self.macro_sel + 1, self.macros[self.macro_sel].actions.len());
         let pill = Rect::new(kb.right() - 20.0 - 118.0, kb.y + 9.0, 118.0, 26.0);
         c.fill_round_rect(pill, 13.0, Color::hex(0xF2F2F5));
         self.draw_text(c, &info, pill, 11.5, false, TEXT_SUB, Align::Center);
-        let area = Rect::new(kb.x + 16.0, kb.y + 42.0, kb.w - 32.0, kb.h - 56.0);
+        let area = Rect::new(kb.x + 16.0, kb.y + 34.0, kb.w - 32.0, kb.h - 46.0);
         // 已经绑了这个宏的键点亮，方便看出宏挂在哪
         let prev_sel = self.sel_slot;
         if let Some(b) = self.bindings.iter().find(|b| !b.is_empty() && b.macro_index as usize == self.macro_sel) {
@@ -3486,14 +3490,14 @@ impl Ui {
 impl Ui {
     fn paint_advanced(&mut self, c: &Canvas, body: Rect) {
         // —— 上：键盘热区（Wootility 的做法：直接在键盘上点键）——
-        let kb = Rect::new(body.x, body.y, body.w, 302.0);
+        let kb = Rect::new(body.x, body.y, body.w, 348.0);
         self.draw_card(c, kb);
-        self.draw_text(c, "点键盘上的键，就给这个键加高级键", Rect::new(kb.x + 20.0, kb.y + 10.0, 420.0, 26.0), 12.0, true, TEXT_SUB, Align::Left);
+        self.draw_text(c, "点键盘上的键，给这个键加高级键", Rect::new(kb.x + 20.0, kb.y + 10.0, 420.0, 26.0), 11.5, false, TEXT_SUB, Align::Left);
         let used = self.adv.iter().filter(|r| r.mode != 0).count();
         let pill = Rect::new(kb.right() - 20.0 - 88.0, kb.y + 9.0, 88.0, 26.0);
         c.fill_round_rect(pill, 13.0, Color::hex(0xF2F2F5));
         self.draw_text(c, &format!("{}/{} 已用", used, ADVANCED_SLOTS), pill, 11.5, false, TEXT_SUB, Align::Center);
-        let area = Rect::new(kb.x + 16.0, kb.y + 42.0, kb.w - 32.0, kb.h - 56.0);
+        let area = Rect::new(kb.x + 16.0, kb.y + 34.0, kb.w - 32.0, kb.h - 46.0);
         // 当前槽的主键在键盘上点亮
         let prev_sel = self.sel_slot;
         self.sel_slot = Some(self.adv[self.adv_sel].key1 as usize);
@@ -3775,57 +3779,68 @@ impl Ui {
             c.fill_round_rect(Rect::new(track.x, ty, 4.0, th), 2.0, Color::hex(0x8B8D98));
         }
 
-        // —— 右：选中键的「快速设置」卡（Wooting 的 Quick Settings 位）——
+        // —— 右：选中键卡（Wooting 的 bindings 行式）——
         let side = Rect::new(panel.right() + 14.0, top, side_w, panel.h);
         self.draw_card(c, side);
         self.card_head(c, side, "选中的键", "");
         let mut sy = side.y + 34.0;
         match self.sel_slot {
             None => {
-                self.draw_text(c, "点键盘上的任意键", Rect::new(side.x + 20.0, sy, side.w - 40.0, 22.0), 12.5, false, TEXT_SUB, Align::Left);
-                self.draw_text(c, "这里会显示它的键值、层和灯色", Rect::new(side.x + 20.0, sy + 22.0, side.w - 40.0, 20.0), 11.0, false, TEXT_DIM, Align::Left);
+                self.draw_text(c, "点键盘上的任意键", Rect::new(side.x + 20.0, sy, side.w - 40.0, 22.0), 12.0, false, TEXT_SUB, Align::Left);
+                self.draw_text(c, "这里显示它的键值与灯色", Rect::new(side.x + 20.0, sy + 22.0, side.w - 40.0, 20.0), 11.0, false, TEXT_DIM, Align::Left);
             }
             Some(slot) => {
                 let name = keys::slot_name(slot);
-                self.draw_text(c, &name, Rect::new(side.x + 20.0, sy - 2.0, side.w - 40.0, 34.0), 20.0, true, TEXT, Align::Left);
-                sy += 40.0;
+                self.draw_text(c, &name, Rect::new(side.x + 20.0, sy, side.w - 90.0, 32.0), 19.0, true, TEXT, Align::Left);
+                let lg = Rect::new(side.right() - 20.0 - 58.0, sy + 3.0, 58.0, 24.0);
+                c.fill_round_rect(lg, 12.0, Color::hex(0xF2F2F5));
+                self.draw_text(c, &format!("第 {} 层", self.layer + 1), lg, 10.5, false, TEXT_SUB, Align::Center);
+                sy += 42.0;
                 let cur = self.draft[self.layer].get(slot).copied().unwrap_or(0);
-                self.draw_text(c, "当前键值", Rect::new(side.x + 20.0, sy, 90.0, 18.0), 10.5, false, TEXT_DIM, Align::Left);
-                self.draw_text(c, &keys::label(cur), Rect::new(side.x + 110.0, sy, side.w - 130.0, 18.0), 12.5, true, TEXT, Align::Right);
-                sy += 24.0;
                 let orig = self.keymap.get(self.layer).and_then(|l| l.get(slot)).copied().unwrap_or(0);
-                // 改一个键就写进去了，正常情况下两行一模一样；只在没写进去时才提示落差值
+                self.stat_row(c, side, sy, "当前键值", &keys::label(cur));
+                sy += 30.0;
                 if cur != orig {
-                    self.draw_text(c, "键盘里现在还是", Rect::new(side.x + 20.0, sy, 120.0, 18.0), 10.5, false, TEXT_DIM, Align::Left);
-                    self.draw_text(c, &keys::label(orig), Rect::new(side.x + 140.0, sy, side.w - 160.0, 18.0), 12.0, true, ACCENT_TEXT, Align::Right);
-                    sy += 26.0;
-                    let tag = Rect::new(side.x + 20.0, sy, side.w - 40.0, 24.0);
-                    c.fill_round_rect(tag, 6.0, ACCENT_SOFT);
-                    self.draw_text(c, "改动还没写入键盘", tag, 11.0, true, ACCENT_TEXT, Align::Center);
+                    self.stat_row(c, side, sy, "键盘里还是", &keys::label(orig));
                     sy += 30.0;
-                } else {
-                    sy += 4.0;
                 }
-                // 该键的灯色（软件模式下的逐键底色）
-                self.draw_text(c, "这个键的灯色", Rect::new(side.x + 20.0, sy, 120.0, 18.0), 10.5, false, TEXT_DIM, Align::Left);
+                self.stat_row(c, side, sy, "按键编号", &format!("#{slot}"));
+                sy += 30.0;
+                // 灯色行
                 let rgb = self.static_colors.get(slot).copied().unwrap_or([0, 0, 0]);
-                let chip = Rect::new(side.right() - 20.0 - 54.0, sy - 3.0, 54.0, 24.0);
-                c.fill_round_rect(chip, 6.0, Color::rgb(rgb[0], rgb[1], rgb[2]));
-                c.stroke_round_rect(chip, 6.0, 0.5, CARD_BORDER);
-                self.draw_text(c, &format!("#{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2]), Rect::new(side.x + 20.0, sy + 22.0, side.w - 40.0, 16.0), 10.0, false, TEXT_DIM, Align::Left);
-                sy += 44.0;
+                self.draw_text(c, "这个键的灯色", Rect::new(side.x + 20.0, sy, 110.0, 24.0), 11.0, false, TEXT_DIM, Align::Left);
+                let chip = Rect::new(side.right() - 20.0 - 24.0, sy + 4.0, 24.0, 16.0);
+                c.fill_round_rect(chip, 4.0, Color::rgb(rgb[0], rgb[1], rgb[2]));
+                c.stroke_round_rect(chip, 4.0, 0.5, CARD_BORDER);
+                self.draw_text(
+                    c,
+                    &format!("#{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2]),
+                    Rect::new(side.x + 130.0, sy, side.w - 180.0, 24.0),
+                    11.5,
+                    false,
+                    TEXT,
+                    Align::Right,
+                );
+                sy += 34.0;
+                c.line(side.x + 20.0, sy, side.right() - 20.0, sy, 0.5, Color::hex(0xE7E8EC));
+                sy += 14.0;
 
-                // 快捷入口：跳到高级键 / 宏 / 清除绑定
+                // 快捷入口贴卡底
                 let bw = side.w - 40.0;
-                self.btn(c, Rect::new(side.x + 20.0, sy, bw, 32.0), "设为高级键（SOCD / TGL）", BtnKind::Secondary, Act::Nav(Page::Advanced));
-                sy += 36.0;
-                self.btn(c, Rect::new(side.x + 20.0, sy, bw, 32.0), "录进宏", BtnKind::Secondary, Act::Nav(Page::Macro));
-                sy += 36.0;
                 let half = (bw - 8.0) / 2.0;
-                self.btn(c, Rect::new(side.x + 20.0, sy, half, 32.0), "清除绑定", BtnKind::Secondary, Act::Assign(0));
-                self.btn(c, Rect::new(side.x + 28.0 + half, sy, half, 32.0), "恢复默认", BtnKind::Secondary, Act::ResetSlot);
+                let by = (side.bottom() - 84.0).max(sy + 8.0);
+                self.btn(c, Rect::new(side.x + 20.0, by, half, 32.0), "设为高级键", BtnKind::Secondary, Act::Nav(Page::Advanced));
+                self.btn(c, Rect::new(side.x + 28.0 + half, by, half, 32.0), "录进宏", BtnKind::Secondary, Act::Nav(Page::Macro));
+                self.btn(c, Rect::new(side.x + 20.0, by + 38.0, half, 32.0), "清除绑定", BtnKind::Ghost, Act::Assign(0));
+                self.btn(c, Rect::new(side.x + 28.0 + half, by + 38.0, half, 32.0), "恢复默认", BtnKind::Ghost, Act::ResetSlot);
             }
         }
+    }
+
+    /// 行式「标签 → 值」，用在选中键卡里
+    fn stat_row(&self, c: &Canvas, card: Rect, y: f32, label: &str, value: &str) {
+        self.draw_text(c, label, Rect::new(card.x + 20.0, y, 110.0, 24.0), 11.0, false, TEXT_DIM, Align::Left);
+        self.draw_text(c, value, Rect::new(card.x + 120.0, y, card.w - 140.0, 24.0), 12.0, true, TEXT, Align::Right);
     }
 
     fn paint_settings(&mut self, c: &Canvas, body: Rect) {
@@ -3893,7 +3908,7 @@ impl Ui {
 
         // 回报率
         let sel_rate = st.report_rate as usize;
-        self.setting_row(c, card, y, "回报率", "USB 有线回报率（最高 8000 Hz），写入后立即生效", |ui, cc, r| {
+        self.setting_row(c, card, y, "回报率", "", |ui, cc, r| {
             let items: Vec<(String, Act)> = REPORT_RATES
                 .iter()
                 .enumerate()
@@ -3906,7 +3921,7 @@ impl Ui {
 
         // 系统模式
         let mac = self.mac_mode;
-        self.setting_row(c, card, y, "系统模式", "切换 Windows / macOS 键位习惯（Command 与 Win 对调）", |ui, cc, r| {
+        self.setting_row(c, card, y, "系统模式", "", |ui, cc, r| {
             let items = vec![("Windows".to_string(), Act::MacMode(false)), ("macOS".to_string(), Act::MacMode(true))];
             ui.segments(cc, Rect::new(r.right() - 384.0 - 12.0, r.y + 10.0, 384.0, 32.0), &items, mac as usize);
         });
@@ -3914,14 +3929,14 @@ impl Ui {
 
         // 锁定 Win 键
         let win_locked = self.win_locked;
-        self.setting_row(c, card, y, "锁定 Win 键", "游戏时防止误触 Start 菜单", |ui, cc, r| {
+        self.setting_row(c, card, y, "锁定 Win 键", "", |ui, cc, r| {
             ui.toggle(cc, Rect::new(r.right() - 12.0 - 48.0, r.y + 14.0, 48.0, 24.0), win_locked, Act::WinLock);
         });
         y += 52.0;
 
         // 模块位：旋钮与屏幕是同位置的替换件，出厂两个都不装
         let module = self.module;
-        self.setting_row(c, card, y, "模块位", "键盘右上那个位置装了什么：出厂空着，IPS 屏 / 矩阵屏自动认，旋钮自己选", |ui, cc, r| {
+        self.setting_row(c, card, y, "模块位", "", |ui, cc, r| {
             let items = vec![
                 ("空着".to_string(), Act::SetModule(0)),
                 ("旋钮".to_string(), Act::SetModule(1)),
@@ -3941,7 +3956,7 @@ impl Ui {
         // 按键消抖
         let deb = self.deb_down.first().copied().unwrap_or(5);
         let deb_sel = (deb as usize).min(5).saturating_sub(1);
-        self.setting_row(c, card, y, "按键消抖", "81 键统一；数值越大防误触越稳，越小响应越灵敏", |ui, cc, r| {
+        self.setting_row(c, card, y, "按键消抖", "", |ui, cc, r| {
             let items: Vec<(String, Act)> = (1..=5u8).map(|v| (format!("{v} ms"), Act::DebTo(v))).collect();
             ui.segments(cc, Rect::new(r.right() - 384.0 - 12.0, r.y + 10.0, 384.0, 32.0), &items, deb_sel);
         });
@@ -3950,7 +3965,7 @@ impl Ui {
         // 空闲休眠
         let sl = self.sleep_light;
         let sl_sel = SLEEP_PRESETS.iter().position(|v| *v as u16 == sl).unwrap_or(0);
-        self.setting_row(c, card, y, "空闲休眠", "无操作后关闭灯光省电，0 表示不休眠", |ui, cc, r| {
+        self.setting_row(c, card, y, "空闲休眠", "", |ui, cc, r| {
             let items: Vec<(String, Act)> = SLEEP_PRESETS
                 .iter()
                 .map(|v| {
@@ -3965,7 +3980,7 @@ impl Ui {
         // 深度休眠
         let sd = self.sleep_deep;
         let sd_sel = SLEEP_PRESETS.iter().position(|v| *v as u16 == sd).unwrap_or(0);
-        self.setting_row(c, card, y, "深度休眠", "更省电的断连休眠时间，唤醒后需重新连接", |ui, cc, r| {
+        self.setting_row(c, card, y, "深度休眠", "", |ui, cc, r| {
             let items: Vec<(String, Act)> = SLEEP_PRESETS
                 .iter()
                 .map(|v| {
@@ -3979,7 +3994,7 @@ impl Ui {
 
         // 配置档
         let cur_cfg = st.config;
-        self.setting_row(c, card, y, "配置档", "键盘内存 4 套独立键位 / 灯效 / 宏绑定", |ui, cc, r| {
+        self.setting_row(c, card, y, "配置档", "", |ui, cc, r| {
             let items: Vec<(String, Act)> = (0..CONFIGS)
                 .map(|i| (format!("配置 {}", i + 1), Act::Profile(i)))
                 .collect();
@@ -4130,27 +4145,18 @@ impl Ui {
         self.draw_text(c, &btext, Rect::new(badge.x + 16.0, badge.y, badge.w - 16.0, badge.h), size, false, bcolor, Align::Left);
         self.btn(c, Rect::new(card.right() - 148.0, card.y + 8.0, 128.0, 30.0), "重新识别", BtnKind::Secondary, Act::DetectModule);
 
-        self.draw_text(
-            c,
-            "键盘右上角只有一个位置：空着 / 旋钮 / IPS 屏幕 / 矩阵屏 四选一，出厂是空着",
-            Rect::new(card.x + 20.0, card.y + 34.0, card.w - 40.0, 18.0),
-            11.0,
-            false,
-            TEXT_SUB,
-            Align::Left,
-        );
 
         let gap = 10.0;
         let cw = (card.w - 40.0 - gap * 3.0) / 4.0;
-        let cy = card.y + 56.0;
+        let cy = card.y + 50.0;
         let cards: [(&str, &str, &str, Module, u8); 4] = [
-            ("空", "空着", "出厂状态，什么都没有", Module::None, 0),
+            ("空", "空着", "出厂状态", Module::None, 0),
             ("钮", "旋钮", "三个动作可分配键值", Module::Knob, 1),
-            ("屏", "IPS 屏幕", "320×172，4 段 GIF / 静图", Module::Screen, 2),
-            ("阵", "矩阵屏", "49 灯位点阵，灯效同键盘", Module::Matrix, 3),
+            ("屏", "IPS 屏幕", "320×172 · GIF / 静图", Module::Screen, 2),
+            ("阵", "矩阵屏", "49 灯位点阵", Module::Matrix, 3),
         ];
         for (i, (icon, name, desc, m, idx)) in cards.iter().enumerate() {
-            let r = Rect::new(card.x + 20.0 + i as f32 * (cw + gap), cy, cw, 76.0);
+            let r = Rect::new(card.x + 20.0 + i as f32 * (cw + gap), cy, cw, 84.0);
             self.module_card(c, r, *idx, icon, name, desc, *m);
         }
 
@@ -4189,20 +4195,18 @@ impl Ui {
             },
         );
         c.stroke_round_rect(r, 10.0, if on { 1.4 } else { 1.0 }, if on { ACCENT } else { CARD_BORDER });
-        let ib = Rect::new(r.x + 14.0, r.y + 16.0, 30.0, 30.0);
+        let ib = Rect::new(r.x + 14.0, r.y + 14.0, 30.0, 30.0);
         c.fill_round_rect(ib, 9.0, if on { ACCENT } else { Color::hex(0xEDEEF2) });
         self.draw_text(c, icon, ib, 13.5, true, if on { Color::WHITE } else { TEXT_SUB }, Align::Center);
-        self.draw_text(c, name, Rect::new(r.x + 52.0, r.y + 14.0, r.w - 70.0, 22.0), 13.0, true, TEXT, Align::Left);
-        self.draw_text(c, desc, Rect::new(r.x + 14.0, r.y + 40.0, r.w - 28.0, 18.0), 10.0, false, TEXT_SUB, Align::Left);
-        let state = if on {
-            ("使用中".to_string(), ACCENT_TEXT)
-        } else {
-            ("换这个".to_string(), TEXT_DIM)
-        };
-        self.draw_text(c, &state.0, Rect::new(r.x + 14.0, r.y + 56.0, r.w - 40.0, 16.0), 10.5, on, state.1, Align::Left);
+        self.draw_text(c, name, Rect::new(r.x + 52.0, r.y + 16.0, r.w - 68.0, 26.0), 12.5, true, TEXT, Align::Left);
+        self.draw_text(c, desc, Rect::new(r.x + 14.0, r.y + 52.0, r.w - 28.0, 20.0), 10.0, false, TEXT_SUB, Align::Left);
+        if on {
+            let tag = Rect::new(r.right() - 14.0 - 52.0, r.y + 10.0, 52.0, 20.0);
+            c.fill_round_rect(tag, 10.0, ACCENT_SOFT);
+            self.draw_text(c, "使用中", tag, 10.0, false, ACCENT_TEXT, Align::Center);
+        }
         if detected {
-            c.fill_circle(r.right() - 18.0, r.y + 18.0, 3.5, GOOD);
-            self.draw_text(c, "已识别", Rect::new(r.right() - 52.0, r.y + 26.0, 40.0, 14.0), 9.5, false, GOOD, Align::Right);
+            c.fill_circle(r.right() - 17.0, r.y + 40.0, 3.5, GOOD);
         }
         self.hits.push(Hit { rect: r, act: Act::SetModule(idx), cursor: 1 });
     }
