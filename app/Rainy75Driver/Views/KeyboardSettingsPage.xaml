@@ -1,0 +1,84 @@
+<Page x:Class="Rainy75Driver.Views.KeyboardSettingsPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Spacing="14">
+
+      <!-- 板载配置 -->
+      <Border Style="{StaticResource GlassCard}">
+        <StackPanel Spacing="12">
+          <TextBlock Text="板载配置" Style="{StaticResource CardTitle}" />
+          <Grid ColumnDefinitions="Auto,220,Auto,220,Auto" ColumnSpacing="12">
+            <TextBlock Text="当前配置" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1" x:Name="ProfileCombo" HorizontalAlignment="Stretch" SelectionChanged="Profile_SelectionChanged" />
+            <TextBlock Grid.Column="2" Text="重命名" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" />
+            <TextBox Grid.Column="3" x:Name="RenameBox" MaxLength="16" PlaceholderText="配置名称" />
+            <Button Grid.Column="4" Content="保存名称" Click="Rename_Click" Style="{StaticResource PrimaryButton}" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+
+        <!-- 性能 -->
+        <Border Grid.Column="0" Style="{StaticResource GlassCard}" VerticalAlignment="Top">
+          <StackPanel Spacing="12">
+            <TextBlock Text="性能" Style="{StaticResource CardTitle}" />
+            <StackPanel Spacing="6">
+              <TextBlock Text="回报率" Style="{StaticResource FieldLabel}" />
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Button x:Name="Rate0" Content="8K" Tag="8000" Click="Rate_Click" Style="{StaticResource GhostButton}" Padding="14,5" />
+                <Button x:Name="Rate1" Content="4K" Tag="4000" Click="Rate_Click" Style="{StaticResource GhostButton}" Padding="14,5" />
+                <Button x:Name="Rate2" Content="2K" Tag="2000" Click="Rate_Click" Style="{StaticResource GhostButton}" Padding="14,5" />
+                <Button x:Name="Rate3" Content="1K" Tag="1000" Click="Rate_Click" Style="{StaticResource GhostButton}" Padding="14,5" />
+              </StackPanel>
+            </StackPanel>
+            <StackPanel Spacing="0">
+              <Grid>
+                <TextBlock Text="按下消抖" Style="{StaticResource FieldLabel}" />
+                <TextBlock x:Name="DebDownVal" HorizontalAlignment="Right" Text="--" Style="{StaticResource FieldValue}" />
+              </Grid>
+              <Slider x:Name="DebDownSlider" Minimum="0" Maximum="20" StepFrequency="1" ValueChanged="DebDown_Changed" />
+            </StackPanel>
+            <StackPanel Spacing="0">
+              <Grid>
+                <TextBlock Text="抬起消抖" Style="{StaticResource FieldLabel}" />
+                <TextBlock x:Name="DebUpVal" HorizontalAlignment="Right" Text="--" Style="{StaticResource FieldValue}" />
+              </Grid>
+              <Slider x:Name="DebUpSlider" Minimum="0" Maximum="20" StepFrequency="1" ValueChanged="DebUp_Changed" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <!-- 电源 -->
+        <Border Grid.Column="1" Style="{StaticResource GlassCard}" VerticalAlignment="Top">
+          <StackPanel Spacing="12">
+            <TextBlock Text="电源" Style="{StaticResource CardTitle}" />
+            <StackPanel Spacing="0">
+              <Grid>
+                <TextBlock Text="灯光休眠" Style="{StaticResource FieldLabel}" />
+                <TextBlock x:Name="SleepLightVal" HorizontalAlignment="Right" Text="--" Style="{StaticResource FieldValue}" />
+              </Grid>
+              <Slider x:Name="SleepLightSlider" Minimum="1" Maximum="60" StepFrequency="1" ValueChanged="SleepLight_Changed" />
+            </StackPanel>
+            <StackPanel Spacing="0">
+              <Grid>
+                <TextBlock Text="深度休眠" Style="{StaticResource FieldLabel}" />
+                <TextBlock x:Name="SleepDeepVal" HorizontalAlignment="Right" Text="--" Style="{StaticResource FieldValue}" />
+              </Grid>
+              <Slider x:Name="SleepDeepSlider" Minimum="1" Maximum="180" StepFrequency="1" ValueChanged="SleepDeep_Changed" />
+            </StackPanel>
+            <StackPanel Spacing="0">
+              <Grid>
+                <TextBlock Text="低电量提醒阈值" Style="{StaticResource FieldLabel}" />
+                <TextBlock x:Name="LowBattVal" HorizontalAlignment="Right" Text="--" Style="{StaticResource FieldValue}" />
+              </Grid>
+              <Slider x:Name="LowBattSlider" Minimum="5" Maximum="50" StepFrequency="1" ValueChanged="LowBatt_Changed" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+      </Grid>
+    </StackPanel>
+  </ScrollViewer>
+</Page>

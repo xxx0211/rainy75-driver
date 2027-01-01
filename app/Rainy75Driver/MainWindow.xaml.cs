@@ -1,63 +1,227 @@
-using System.Text.Json;
+using System;
+using System.Collections.Generic;
 using Microsoft.UI;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml.Media;
+using Rainy75Driver.Core;
+using Rainy75Driver.Ui;
 using Windows.Graphics;
 
 namespace Rainy75Driver;
 
 /// <summary>
-/// 主窗口：持有核心库桥接，承载侧栏导航与各功能页面。
+/// 主窗口：图标轨 + 侧栏导航 + 顶栏 + 页面 Frame，全玻璃拟态布局。
 /// </summary>
 public sealed partial class MainWindow : Window
 {
-    private readonly Core.DriverBridge _bridge = App.Bridge;
+    private static readonly string[] Titles =
+    {
+        "快速设置", "重新映射按键", "灯效", "宏", "高级键", "工坊", "键盘设置", "软件设置",
+    };
+
+    private static readonly Type[] PageTypes =
+    {
+        typeof(Views.QuickSettingsPage), typeof(Views.RemapPage), typeof(Views.LightingPage),
+        typeof(Views.MacroPage), typeof(Views.AdvancedPage), typeof(Views.WorkshopPage),
+        typeof(Views.KeyboardSettingsPage), typeof(Views.SoftwareSettingsPage),
+    };
+
+    /// <summary>当前主窗口（供子页面获取 HWND，如文件选择器）。</summary>
+    public static MainWindow? Current { get; private set; }
+
+    private Button[] _nav = Array.Empty<Button>();
+    private AppWindow? _appWindow;
+    private bool _syncProfile;
+    private int _page = -1;
 
     public MainWindow()
     {
         InitializeComponent();
+        Current = this;
         Title = "Rainy75 V2";
+        _nav = new[] { Nav0, Nav1, Nav2, Nav3, Nav4, Nav5, Nav6, Nav7 };
 
-        _bridge.EventReceived += OnCoreEvent;
-        _bridge.Start();
+        InitializeWindow();
+        AppState.Current.Changed += UpdateChrome;
+        AppState.Current.Toast += (text, isErr) => ShowToast(text, isErr);
 
-        InitializeWindowSize();
+        ApplyTheme();
+        UpdateChrome();
+        Navigate(AppSettings.Current.LastPage);
     }
 
-    private void InitializeWindowSize()
+    /// <summary>应用外观主题（浅色：淡蓝紫玻璃渐变；深色：深蓝紫渐变）。</summary>
+    public void ApplyTheme()
     {
-        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
-        var windowId = Win32Interop.GetWindowIdFromWindow(hwnd);
-        var appWindow = AppWindow.GetFromWindowId(windowId);
-        appWindow.Resize(new SizeInt32(1400, 980));
-    }
-
-    /// <summary>核心库事件派发（状态 / 快照 / 电量 / 提示 / 进度等）。</summary>
-    private void OnCoreEvent(JsonElement ev)
-    {
-        // 任务 4：按事件 "t" 分发到对应 ViewModel / 页面
-        if (ev.TryGetProperty("t", out var t))
+        if (AppSettings.Current.Theme == 1)
         {
-            string? type = t.GetString();
-            System.Diagnostics.Debug.WriteLine($"[core] {type}");
+            var b = new LinearGradientBrush
+            {
+                StartPoint = new Windows.Foundation.Point(0, 0),
+                EndPoint = new Windows.Foundation.Point(1, 1),
+            };
+            b.GradientStops.Add(new GradientStop { Color = UiUtil.Rgb(0x1B, 0x1E, 0x33), Offset = 0 });
+            b.GradientStops.Add(new GradientStop { Color = UiUtil.Rgb(0x2A, 0x24, 0x4A), Offset = 1 });
+            RootGrid.Background = b;
+        }
+        else
+        {
+            RootGrid.Background = UiUtil.Brush("AppBackgroundBrush");
         }
     }
 
-    private void NavView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
+    /// <summary>恢复默认窗口尺寸。</summary>
+    public void ResetWindowSize()
     {
-        if (args.SelectedItem is NavigationViewItem item && item.Tag is string tag)
+        try { _appWindow?.Resize(new SizeInt32(1440, 960)); }
+        catch { }
+    }
+
+    private void InitializeWindow()
+    {
+        try
         {
-            string[] titles =
+            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+            var windowId = Win32Interop.GetWindowIdFromWindow(hwnd);
+            _appWindow = AppWindow.GetFromWindowId(windowId);
+            var s = AppSettings.Current;
+            if (s.RememberWindow && s.WindowW >= 1000 && s.WindowH >= 700)
+                _appWindow.Resize(new SizeInt32(s.WindowW, s.WindowH));
+            else
+                _appWindow.Resize(new SizeInt32(1440, 960));
+
+            Closed += (_, _) =>
             {
-                "快速设置", "重新映射按键", "灯效", "宏",
-                "高级键", "工坊", "键盘设置", "软件设置"
+                try
+                {
+                    if (_appWindow != null && AppSettings.Current.RememberWindow)
+                    {
+                        AppSettings.Current.WindowW = _appWindow.Size.Width;
+                        AppSettings.Current.WindowH = _appWindow.Size.Height;
+                    }
+                    AppSettings.Current.Save();
+                }
+                catch { }
             };
-            if (int.TryParse(tag, out int idx) && idx >= 0 && idx < titles.Length)
+
+            if (s.StartMinimized && _appWindow.Presenter is OverlappedPresenter p)
             {
-                PageTitle.Text = titles[idx];
-                // 任务 4：ContentFrame 导航到对应页面
+                p.Minimize();
             }
         }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[window] {ex}");
+        }
+    }
+
+    /// <summary>核心状态变化 → 顶栏 / 侧栏设备信息。</summary>
+    private void UpdateChrome()
+    {
+        var st = AppState.Current;
+
+        SideLink.Text = st.LinkLabel;
+        SideBattery.Text = st.BatteryPercent.HasValue ? $"电池 {st.BatteryPercent}%" : "电池 --";
+        StatusDot.Fill = st.Connected ? UiUtil.Brush("OkBrush") : UiUtil.Brush("TextFaintBrush");
+        StatusTitle.Text = st.Connected ? "设备已连接" : "未连接";
+        StatusDetail.Text = st.Connected
+            ? (string.IsNullOrWhiteSpace(st.StatusText) ? st.LinkLabel : st.StatusText)
+            : "等待键盘接入";
+
+        string battery = st.BatteryPercent.HasValue ? $"{st.BatteryPercent}%" : "--";
+        PageSubtitle.Text = st.Connected
+            ? $"{st.LinkLabel} · 固件 {st.Snap.FwText} · 电量 {battery}"
+            : "未连接设备 · 请接入 Rainy75 V2";
+
+        _syncProfile = true;
+        var names = new List<string>();
+        if (st.Snap.Names.Count > 0)
+        {
+            for (int i = 0; i < st.Snap.Names.Count; i++)
+            {
+                string n = st.Snap.Names[i];
+                names.Add(string.IsNullOrWhiteSpace(n) ? $"配置 {i + 1}" : n);
+            }
+        }
+        else
+        {
+            names.AddRange(new[] { "配置 1", "配置 2", "配置 3", "配置 4" });
+        }
+        ProfileCombo.ItemsSource = names;
+        if (st.Snap.CurProfile < names.Count) ProfileCombo.SelectedIndex = st.Snap.CurProfile;
+        _syncProfile = false;
+    }
+
+    private void Nav_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button b && int.TryParse(b.Tag?.ToString(), out int idx))
+        {
+            Navigate(idx);
+        }
+    }
+
+    private void Navigate(int idx)
+    {
+        if (idx < 0 || idx >= PageTypes.Length) idx = 0;
+        if (idx == _page) return;
+        _page = idx;
+        PageTitle.Text = Titles[idx];
+        for (int i = 0; i < _nav.Length; i++)
+        {
+            bool on = i == idx;
+            _nav[i].Background = on ? UiUtil.Brush("AccentSoftBrush") : UiUtil.Brush("TransparentBrush");
+            _nav[i].Foreground = on ? UiUtil.Brush("AccentBrush") : UiUtil.Brush("TextSecondaryBrush");
+        }
+        ContentFrame.Navigate(PageTypes[idx]);
+        AppSettings.Current.LastPage = idx;
+        AppSettings.Current.Save();
+    }
+
+    private void Refresh_Click(object sender, RoutedEventArgs e)
+    {
+        AppState.Current.Rescan();
+    }
+
+    private void Profile_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncProfile) return;
+        if (ProfileCombo.SelectedIndex >= 0)
+        {
+            AppState.Current.SetProfile(ProfileCombo.SelectedIndex);
+        }
+    }
+
+    private void ShowToast(string text, bool isError)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(text)) return;
+            var tb = new TextBlock
+            {
+                Text = text,
+                Foreground = UiUtil.Brush("WhiteBrush"),
+                FontSize = 13,
+                TextWrapping = TextWrapping.Wrap,
+                MaxWidth = 460,
+            };
+            var border = new Border
+            {
+                Background = isError ? UiUtil.Solid(0xEF, 0x44, 0x44, 0xF0) : UiUtil.Solid(0x1A, 0x23, 0x31, 0xE6),
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(16, 10, 16, 10),
+                Child = tb,
+            };
+            ToastLayer.Children.Add(border);
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3.5) };
+            timer.Tick += (_, _) =>
+            {
+                timer.Stop();
+                ToastLayer.Children.Remove(border);
+            };
+            timer.Start();
+        }
+        catch { }
     }
 }

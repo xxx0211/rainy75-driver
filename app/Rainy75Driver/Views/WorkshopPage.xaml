@@ -1,0 +1,102 @@
+<Page x:Class="Rainy75Driver.Views.WorkshopPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Spacing="14">
+
+      <!-- 模块位 -->
+      <Border Style="{StaticResource GlassCard}">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+          <Border Width="48" Height="48" CornerRadius="24" Background="{StaticResource AccentSoftBrush}">
+            <FontIcon Glyph="&#xE74C;" FontSize="20" Foreground="{StaticResource AccentBrush}" />
+          </Border>
+          <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+            <TextBlock x:Name="ModuleTitle" Text="模块位" Style="{StaticResource CardTitle}" />
+            <TextBlock x:Name="ModuleDesc" Text="连接键盘后读取模块位" Style="{StaticResource CaptionText}" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+
+        <!-- 点阵屏 -->
+        <Border Grid.Column="0" Style="{StaticResource GlassCard}" VerticalAlignment="Top">
+          <StackPanel Spacing="12">
+            <Grid>
+              <TextBlock Text="点阵屏" Style="{StaticResource CardTitle}" VerticalAlignment="Center" />
+              <ToggleSwitch x:Name="MatrixToggle" HorizontalAlignment="Right" MinWidth="0" OnContent="" OffContent=""
+                            Toggled="MatrixToggle_Toggled" />
+            </Grid>
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+              <Border Background="#33000000" CornerRadius="12" Padding="10" HorizontalAlignment="Left">
+                <Canvas x:Name="MatrixCanvas" Width="222" Height="222" />
+              </Border>
+              <StackPanel Grid.Column="1" Spacing="8">
+                <TextBlock Text="灯效模式" Style="{StaticResource FieldLabel}" />
+                <ComboBox x:Name="MatrixModeCombo" HorizontalAlignment="Stretch" SelectionChanged="MatrixMode_Changed" />
+                <StackPanel Spacing="0">
+                  <Grid>
+                    <TextBlock Text="亮度" Style="{StaticResource FieldLabel}" />
+                    <TextBlock x:Name="MxVVal" HorizontalAlignment="Right" Text="--" Style="{StaticResource FieldValue}" />
+                  </Grid>
+                  <Slider x:Name="MxVSlider" Minimum="0" Maximum="240" StepFrequency="1" ValueChanged="Matrix_Changed" />
+                </StackPanel>
+                <StackPanel Spacing="0">
+                  <Grid>
+                    <TextBlock Text="速度" Style="{StaticResource FieldLabel}" />
+                    <TextBlock x:Name="MxSpdVal" HorizontalAlignment="Right" Text="--" Style="{StaticResource FieldValue}" />
+                  </Grid>
+                  <Slider x:Name="MxSpdSlider" Minimum="0" Maximum="255" StepFrequency="1" ValueChanged="Matrix_Changed" />
+                </StackPanel>
+              </StackPanel>
+            </Grid>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+              <StackPanel Spacing="0">
+                <Grid>
+                  <TextBlock Text="色相" Style="{StaticResource FieldLabel}" />
+                  <TextBlock x:Name="MxHVal" HorizontalAlignment="Right" Text="--" Style="{StaticResource FieldValue}" />
+                </Grid>
+                <Slider x:Name="MxHSlider" Minimum="0" Maximum="255" StepFrequency="1" ValueChanged="Matrix_Changed" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Spacing="0">
+                <Grid>
+                  <TextBlock Text="饱和度" Style="{StaticResource FieldLabel}" />
+                  <TextBlock x:Name="MxSVal" HorizontalAlignment="Right" Text="--" Style="{StaticResource FieldValue}" />
+                </Grid>
+                <Slider x:Name="MxSSlider" Minimum="0" Maximum="255" StepFrequency="1" ValueChanged="Matrix_Changed" />
+              </StackPanel>
+            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Content="写入点阵屏" Click="MatrixWrite_Click" Style="{StaticResource PrimaryButton}" />
+              <Button Content="刷新" Click="RefreshWorkshop_Click" Style="{StaticResource GhostButton}" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <!-- 液晶彩屏 -->
+        <Border Grid.Column="1" Style="{StaticResource GlassCard}" VerticalAlignment="Top">
+          <StackPanel Spacing="12">
+            <Grid>
+              <TextBlock Text="液晶彩屏" Style="{StaticResource CardTitle}" VerticalAlignment="Center" />
+              <TextBlock x:Name="IpsVersionText" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource CaptionText}" Text="—" />
+            </Grid>
+            <ListView x:Name="IpsList" Height="240" SelectionMode="None" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBlock Text="槽位" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" />
+              <ComboBox x:Name="SlotCombo" Width="90" SelectedIndex="0">
+                <ComboBoxItem Content="S1" />
+                <ComboBoxItem Content="S2" />
+                <ComboBoxItem Content="S3" />
+                <ComboBoxItem Content="S4" />
+              </ComboBox>
+              <Button Content="上传壁纸" Click="Upload_Click" Style="{StaticResource PrimaryButton}" />
+              <Button Content="删除槽位" Click="DeleteSlot_Click" Style="{StaticResource GhostButton}" />
+            </StackPanel>
+            <TextBlock x:Name="IpsProgressText" Text="" Style="{StaticResource CaptionText}" />
+          </StackPanel>
+        </Border>
+      </Grid>
+    </StackPanel>
+  </ScrollViewer>
+</Page>

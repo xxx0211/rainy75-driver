@@ -1,0 +1,86 @@
+<Page x:Class="Rainy75Driver.Views.LightingPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+  <Grid ColumnDefinitions="400,*" ColumnSpacing="16">
+
+    <!-- 灯效库 -->
+    <Border Grid.Column="0" Style="{StaticResource GlassCard}" Padding="16,14">
+      <Grid RowDefinitions="Auto,*" RowSpacing="8">
+        <TextBlock Grid.Row="0" Text="灯效库" Style="{StaticResource CardTitle}" />
+        <ListView x:Name="EffectList" Grid.Row="1" SelectionMode="Single"
+                  SelectionChanged="Effect_SelectionChanged" />
+      </Grid>
+    </Border>
+
+    <!-- 参数与预览 -->
+    <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
+      <StackPanel Spacing="14">
+        <Border Style="{StaticResource GlassCard}">
+          <StackPanel Spacing="12">
+            <Grid>
+              <TextBlock Text="灯效参数" Style="{StaticResource CardTitle}" VerticalAlignment="Center" />
+              <ToggleSwitch x:Name="LightToggle" HorizontalAlignment="Right" MinWidth="0" OnContent="" OffContent=""
+                            Toggled="LightToggle_Toggled" />
+            </Grid>
+            <TextBlock x:Name="CurEffect" Text="—" Style="{StaticResource FieldValue}" />
+
+            <Grid ColumnDefinitions="Auto,*">
+              <TextBlock Text="色彩" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                <Button x:Name="Cm0" Content="单色" Click="ColorMode_Click" Tag="0" Style="{StaticResource GhostButton}" Padding="14,5" />
+                <Button x:Name="Cm1" Content="多彩" Click="ColorMode_Click" Tag="1" Style="{StaticResource GhostButton}" Padding="14,5" />
+              </StackPanel>
+            </Grid>
+            <Grid ColumnDefinitions="Auto,*">
+              <TextBlock Text="方向" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                <Button x:Name="Dir0" Content="从左往右" Click="Dir_Click" Tag="0" Style="{StaticResource GhostButton}" Padding="14,5" />
+                <Button x:Name="Dir1" Content="从右往左" Click="Dir_Click" Tag="1" Style="{StaticResource GhostButton}" Padding="14,5" />
+              </StackPanel>
+            </Grid>
+
+            <StackPanel Spacing="0">
+              <Grid>
+                <TextBlock Text="亮度" Style="{StaticResource FieldLabel}" />
+                <TextBlock x:Name="BrightVal" HorizontalAlignment="Right" Text="--" Style="{StaticResource FieldValue}" />
+              </Grid>
+              <Slider x:Name="BrightSlider" Minimum="0" Maximum="240" StepFrequency="1" ValueChanged="Bright_Changed" />
+            </StackPanel>
+            <StackPanel Spacing="0">
+              <Grid>
+                <TextBlock Text="速度" Style="{StaticResource FieldLabel}" />
+                <TextBlock x:Name="SpeedVal" HorizontalAlignment="Right" Text="--" Style="{StaticResource FieldValue}" />
+              </Grid>
+              <Slider x:Name="SpeedSlider" Minimum="0" Maximum="255" StepFrequency="1" ValueChanged="Speed_Changed" />
+            </StackPanel>
+            <StackPanel Spacing="0">
+              <Grid>
+                <TextBlock Text="色相" Style="{StaticResource FieldLabel}" />
+                <TextBlock x:Name="HueVal" HorizontalAlignment="Right" Text="--" Style="{StaticResource FieldValue}" />
+              </Grid>
+              <Slider x:Name="HueSlider" Minimum="0" Maximum="255" StepFrequency="1" ValueChanged="Hue_Changed" />
+            </StackPanel>
+            <StackPanel Spacing="0">
+              <Grid>
+                <TextBlock Text="饱和度" Style="{StaticResource FieldLabel}" />
+                <TextBlock x:Name="SatVal" HorizontalAlignment="Right" Text="--" Style="{StaticResource FieldValue}" />
+              </Grid>
+              <Slider x:Name="SatSlider" Minimum="0" Maximum="255" StepFrequency="1" ValueChanged="Sat_Changed" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource GlassCard}">
+          <StackPanel Spacing="10">
+            <Grid>
+              <TextBlock Text="实时预览" Style="{StaticResource CardTitle}" VerticalAlignment="Center" />
+              <Button Content="读取实时预览" Click="ReadPreview_Click" Style="{StaticResource GhostButton}" HorizontalAlignment="Right" />
+            </Grid>
+            <Canvas x:Name="PreviewCanvas" Height="120" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</Page>

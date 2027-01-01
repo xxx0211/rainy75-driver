@@ -20,7 +20,10 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        Core.AppSettings.Load();
+        Core.AppState.Current.Init(Bridge);
+        Bridge.Start();
         _window = new MainWindow();
-        _window.Activate();
+        if (_window is MainWindow mw) mw.Activate();
     }
 }

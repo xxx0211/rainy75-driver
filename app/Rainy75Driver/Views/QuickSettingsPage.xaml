@@ -1,0 +1,103 @@
+<Page x:Class="Rainy75Driver.Views.QuickSettingsPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+  <Grid RowDefinitions="*,Auto" RowSpacing="4">
+    <!-- 键盘预览（按效果图：彩虹玻璃键帽） -->
+    <Grid Grid.Row="0" Padding="8,0,8,6">
+      <Viewbox Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <Canvas x:Name="KbCanvas" />
+      </Viewbox>
+    </Grid>
+
+    <!-- 底部三张玻璃卡片 -->
+    <Grid Grid.Row="1" ColumnDefinitions="*,*,*" ColumnSpacing="16">
+
+      <!-- 设备 -->
+      <Border Grid.Column="0" Style="{StaticResource GlassCard}" VerticalAlignment="Top">
+        <StackPanel Spacing="12">
+          <TextBlock Text="设备" Style="{StaticResource CardTitle}" />
+          <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="8" ColumnSpacing="14">
+            <TextBlock Grid.Row="0" Grid.Column="0" Text="型号" Style="{StaticResource FieldLabel}" />
+            <TextBlock Grid.Row="0" Grid.Column="1" Text="Rainy75 V2" Style="{StaticResource FieldValue}" />
+            <TextBlock Grid.Row="1" Grid.Column="0" Text="连接" Style="{StaticResource FieldLabel}" />
+            <TextBlock x:Name="DevLink" Grid.Row="1" Grid.Column="1" Text="—" Style="{StaticResource FieldValue}" />
+            <TextBlock Grid.Row="2" Grid.Column="0" Text="固件" Style="{StaticResource FieldLabel}" />
+            <TextBlock x:Name="DevFw" Grid.Row="2" Grid.Column="1" Text="—" Style="{StaticResource FieldValue}" />
+            <TextBlock Grid.Row="3" Grid.Column="0" Text="当前配置" Style="{StaticResource FieldLabel}" />
+            <TextBlock x:Name="DevProfile" Grid.Row="3" Grid.Column="1" Text="—" Style="{StaticResource FieldValue}" />
+            <TextBlock Grid.Row="4" Grid.Column="0" Text="电量" Style="{StaticResource FieldLabel}" />
+            <TextBlock x:Name="DevBattery" Grid.Row="4" Grid.Column="1" Text="—" Style="{StaticResource FieldValue}" />
+          </Grid>
+          <Button Content="重新连接" Click="Reconnect_Click" Style="{StaticResource GhostButton}"
+                  HorizontalAlignment="Left" Margin="0,4,0,0" />
+        </StackPanel>
+      </Border>
+
+      <!-- 背光 -->
+      <Border Grid.Column="1" Style="{StaticResource GlassCard}" VerticalAlignment="Top">
+        <StackPanel Spacing="10">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="背光" Style="{StaticResource CardTitle}" />
+            <ToggleSwitch x:Name="LightToggle" Grid.Column="1" MinWidth="0" OnContent="" OffContent=""
+                          Toggled="LightToggle_Toggled" />
+          </Grid>
+          <TextBlock x:Name="LightName" Text="灯效 · —" Style="{StaticResource FieldValue}" />
+          <StackPanel Spacing="2">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <TextBlock Text="亮度" Style="{StaticResource FieldLabel}" />
+              <TextBlock x:Name="BrightVal" Grid.Column="1" Text="--" Style="{StaticResource FieldValue}" />
+            </Grid>
+            <Slider x:Name="BrightSlider" Minimum="0" Maximum="240" StepFrequency="1" ValueChanged="Bright_Changed" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <!-- 性能 -->
+      <Border Grid.Column="2" Style="{StaticResource GlassCard}" VerticalAlignment="Top">
+        <StackPanel Spacing="10">
+          <TextBlock Text="性能" Style="{StaticResource CardTitle}" />
+          <StackPanel Spacing="6">
+            <TextBlock Text="回报率" Style="{StaticResource FieldLabel}" />
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Button x:Name="Rate0" Content="8K" Tag="8000" Click="Rate_Click" Style="{StaticResource GhostButton}" Padding="14,5" />
+              <Button x:Name="Rate1" Content="4K" Tag="4000" Click="Rate_Click" Style="{StaticResource GhostButton}" Padding="14,5" />
+              <Button x:Name="Rate2" Content="2K" Tag="2000" Click="Rate_Click" Style="{StaticResource GhostButton}" Padding="14,5" />
+              <Button x:Name="Rate3" Content="1K" Tag="1000" Click="Rate_Click" Style="{StaticResource GhostButton}" Padding="14,5" />
+            </StackPanel>
+          </StackPanel>
+          <StackPanel Spacing="0">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <TextBlock Text="按下消抖" Style="{StaticResource FieldLabel}" />
+              <TextBlock x:Name="DebDownVal" Grid.Column="1" Text="--" Style="{StaticResource FieldValue}" />
+            </Grid>
+            <Slider x:Name="DebDownSlider" Minimum="0" Maximum="20" StepFrequency="1" ValueChanged="DebDown_Changed" />
+          </StackPanel>
+          <StackPanel Spacing="0">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <TextBlock Text="抬起消抖" Style="{StaticResource FieldLabel}" />
+              <TextBlock x:Name="DebUpVal" Grid.Column="1" Text="--" Style="{StaticResource FieldValue}" />
+            </Grid>
+            <Slider x:Name="DebUpSlider" Minimum="0" Maximum="20" StepFrequency="1" ValueChanged="DebUp_Changed" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Grid>
+  </Grid>
+</Page>

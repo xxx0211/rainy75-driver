@@ -1,0 +1,82 @@
+<Page x:Class="Rainy75Driver.Views.AdvancedPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+  <Grid RowDefinitions="Auto,*" RowSpacing="14">
+    <Border Grid.Row="0" Style="{StaticResource GlassCard}" Padding="16,10">
+      <Viewbox Stretch="Uniform" MaxHeight="300" HorizontalAlignment="Center">
+        <Canvas x:Name="KbCanvas" />
+      </Viewbox>
+    </Border>
+
+    <Border Grid.Row="1" Style="{StaticResource GlassCard}" VerticalAlignment="Top">
+      <StackPanel Spacing="14">
+        <Grid>
+          <TextBlock Text="高级键" Style="{StaticResource CardTitle}" VerticalAlignment="Center" />
+          <TextBlock x:Name="SlotInfo" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource CaptionText}" Text="点击上方键盘选择按键" />
+        </Grid>
+
+        <Grid ColumnDefinitions="88,*" RowDefinitions="Auto,Auto" RowSpacing="10">
+          <TextBlock Grid.Row="0" Grid.Column="0" Text="已选按键" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" />
+          <TextBlock x:Name="SelKeyText" Grid.Row="0" Grid.Column="1" Text="—" Style="{StaticResource FieldValue}" />
+          <TextBlock Grid.Row="1" Grid.Column="0" Text="规则" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" />
+          <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="6">
+            <Button x:Name="M0" Tag="0" Content="关闭" Click="Mode_Click" Style="{StaticResource GhostButton}" Padding="16,5" />
+            <Button x:Name="M1" Tag="1" Content="改键" Click="Mode_Click" Style="{StaticResource GhostButton}" Padding="16,5" />
+            <Button x:Name="M2" Tag="2" Content="按住" Click="Mode_Click" Style="{StaticResource GhostButton}" Padding="16,5" />
+            <Button x:Name="M3" Tag="3" Content="SOCD" Click="Mode_Click" Style="{StaticResource GhostButton}" Padding="16,5" />
+            <Button x:Name="M4" Tag="4" Content="覆盖" Click="Mode_Click" Style="{StaticResource GhostButton}" Padding="16,5" />
+          </StackPanel>
+        </Grid>
+
+        <!-- 改键 / 按住 / 覆盖：输出键码 -->
+        <StackPanel x:Name="PanelOut" Spacing="10" Visibility="Collapsed">
+          <Grid ColumnDefinitions="88,*">
+            <TextBlock Text="输出键码" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" />
+            <ComboBox x:Name="OutCombo" Grid.Column="1" Width="240" HorizontalAlignment="Left" SelectionChanged="Out_Changed" />
+          </Grid>
+          <Grid x:Name="HoldRow" ColumnDefinitions="88,*">
+            <TextBlock Text="最短按住" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12">
+              <Slider x:Name="HoldSlider" Width="240" Minimum="1" Maximum="100" StepFrequency="1" ValueChanged="Hold_Changed" />
+              <TextBlock x:Name="HoldVal" Text="— ms" Style="{StaticResource FieldValue}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Grid>
+        </StackPanel>
+
+        <!-- SOCD -->
+        <StackPanel x:Name="PanelSocd" Spacing="10" Visibility="Collapsed">
+          <Grid ColumnDefinitions="88,*">
+            <TextBlock Text="第二键" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" />
+            <ComboBox x:Name="Key2Combo" Grid.Column="1" Width="240" HorizontalAlignment="Left" SelectionChanged="Key2_Changed" />
+          </Grid>
+          <Grid ColumnDefinitions="88,*">
+            <TextBlock Text="SOCD 模式" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+              <Button x:Name="S0" Tag="0" Content="后按优先" Click="Socd_Click" Style="{StaticResource GhostButton}" Padding="14,5" />
+              <Button x:Name="S1" Tag="1" Content="先按优先" Click="Socd_Click" Style="{StaticResource GhostButton}" Padding="14,5" />
+              <Button x:Name="S2" Tag="2" Content="中性" Click="Socd_Click" Style="{StaticResource GhostButton}" Padding="14,5" />
+              <Button x:Name="S3" Tag="3" Content="绝对" Click="Socd_Click" Style="{StaticResource GhostButton}" Padding="14,5" />
+            </StackPanel>
+          </Grid>
+        </StackPanel>
+
+        <!-- 覆盖：输入修饰键 -->
+        <Grid x:Name="PanelOv" ColumnDefinitions="88,*" Visibility="Collapsed">
+          <TextBlock Text="输入修饰" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" />
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+            <Button x:Name="Mod0" Tag="1" Content="Ctrl" Click="Mod_Click" Style="{StaticResource GhostButton}" Padding="16,5" />
+            <Button x:Name="Mod1" Tag="2" Content="Shift" Click="Mod_Click" Style="{StaticResource GhostButton}" Padding="16,5" />
+            <Button x:Name="Mod2" Tag="4" Content="Alt" Click="Mod_Click" Style="{StaticResource GhostButton}" Padding="16,5" />
+            <Button x:Name="Mod3" Tag="8" Content="Win" Click="Mod_Click" Style="{StaticResource GhostButton}" Padding="16,5" />
+          </StackPanel>
+        </Grid>
+
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button Content="写入键盘" Click="Write_Click" Style="{StaticResource PrimaryButton}" />
+          <Button Content="撤销修改" Click="Revert_Click" Style="{StaticResource GhostButton}" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+  </Grid>
+</Page>

@@ -36,6 +36,14 @@ internal static class NativeDriver
     [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
     public static extern void rs_string_free(IntPtr s);
 
+    /// <summary>读取静态目录 JSON（键位几何 / 灯效表 / 键码表 / 矩阵灯效），返回长度。</summary>
+    [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int rs_catalog_json(out IntPtr outPtr);
+
+    /// <summary>键码短标签（返回字符串需由 rs_string_free 释放）。</summary>
+    [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+    public static extern IntPtr rs_key_label(int code);
+
     /// <summary>把命令序列化为 Rust 侧期望的 UTF-8 NUL 结尾字节数组。</summary>
     public static byte[] ToCString(string json)
     {

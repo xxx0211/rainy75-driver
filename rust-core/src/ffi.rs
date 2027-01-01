@@ -311,10 +311,23 @@ pub fn snap_to_json(snap: &crate::Snapshot) -> Value {
     let layers: Vec<Value> = snap.layers.iter().map(|l| json!(l.to_vec())).collect();
     let rgb: Vec<Value> = snap.rgb.iter().map(|c| json!([c[0], c[1], c[2]])).collect();
     let light = &snap.light;
+    let adv: Vec<Value> = snap.adv.iter().map(|a| json!({
+        "mode": a.mode, "layer": a.layer, "key1": a.key1, "key2": a.key2,
+        "socd": a.socd, "inMods": a.in_mods, "outMods": a.out_mods,
+        "outCode": a.out_code, "hold": a.hold,
+    })).collect();
+    let binding: Vec<Value> = snap.binding.iter().map(|b| json!({
+        "key": b.key, "layer": b.layer, "stop": b.stop,
+        "macroId": b.macro_id, "repeat": b.repeat,
+    })).collect();
+    let macro_actions: Vec<Value> = snap.macro_actions.iter().map(|acts| {
+        Value::Array(acts.iter().map(|a| json!({ "code": a.code, "down": a.down, "delay": a.delay })).collect())
+    }).collect();
     json!({
         "fw": snap.fw,
         "fwText": snap.fw_text(),
         "curProfile": snap.cur_profile,
+        "extra": snap.extra.to_vec(),
         "names": names,
         "layers": layers,
         "light": {
@@ -330,6 +343,13 @@ pub fn snap_to_json(snap: &crate::Snapshot) -> Value {
         },
         "rgb": rgb,
         "stat": snap.stat.to_vec(),
+        "adv": adv,
+        "advMode": snap.adv_mode.to_vec(),
+        "binding": binding,
+        "bindKey": snap.bind_key.to_vec(),
+        "macroEn": snap.macro_en.to_vec(),
+        "macroActions": macro_actions,
+        "lowBatt": snap.low_batt,
         "debounceDown": snap.debounce_down,
         "debounceUp": snap.debounce_up,
         "sleep": snap.sleep,
@@ -345,6 +365,57 @@ pub fn snap_to_json(snap: &crate::Snapshot) -> Value {
             "name": x.name, "size": x.size, "slot": x.slot, "ext": x.ext,
         })).collect::<Vec<_>>()),
     })
+}
+
+// ---------------------------------------------------------------------------
+// 静态目录：键位几何 / 灯效表 / 键码表
+// ---------------------------------------------------------------------------
+
+/// 返回静态目录 JSON（键位几何、灯效列表、键码表与常量），写入 out；返回字符串长度。
+#[no_mangle]
+pub extern "C" fn rs_catalog_json(out: *mut *mut c_char) -> i32 {
+    if out.is_null() {
+        return 0;
+    }
+    let keys: Vec<Value> = crate::layout::KEYS.iter().map(|k| json!({
+        "name": crate::layout::cap_label(k.name),
+        "x": k.x, "y": k.y, "w": k.w, "h": k.h,
+        "index": k.index, "light": k.light,
+    })).collect();
+    let effects: Vec<Value> = crate::proto::EFFECTS.iter().map(|e| json!({
+        "value": e.value, "name": e.name, "desc": e.desc, "group": e.group,
+    })).collect();
+    let codes: Vec<Value> = crate::layout::PICK_CODES.iter().map(|&c| json!({
+        "code": c,
+        "name": crate::layout::keycode_name(c),
+        "label": crate::layout::key_label(c),
+    })).collect();
+    let v = json!({
+        "keys": keys,
+        "cols": crate::layout::KEY_COLS,
+        "rowPitch": crate::layout::ROW_PITCH,
+        "lights": crate::layout::LIGHTS,
+        "layers": crate::layout::LAYERS,
+        "profiles": crate::proto::PROFILES,
+        "macros": crate::proto::MACROS,
+        "reportRates": crate::proto::REPORT_RATES.to_vec(),
+        "effects": effects,
+        "effectGroups": crate::proto::EFFECT_GROUPS.to_vec(),
+        "codes": codes,
+        "matrixModes": crate::proto::MATRIX_MODES.iter().map(|(n, v)| json!({ "name": n, "value": v })).collect::<Vec<_>>(),
+    });
+    let s = serde_json::to_string(&v).unwrap_or_else(|_| "{}".into());
+    let c = CString::new(s).unwrap_or_default();
+    let len = c.as_bytes().len() as i32;
+    unsafe { *out = c.into_raw() };
+    len
+}
+
+/// 键码短标签（返回字符串需由 rs_string_free 释放）。
+#[no_mangle]
+pub extern "C" fn rs_key_label(code: i32) -> *mut c_char {
+    let s = crate::layout::key_label(code);
+    CString::new(s).unwrap_or_default().into_raw()
 }
 
 // ---------------------------------------------------------------------------
