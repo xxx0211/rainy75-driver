@@ -15,7 +15,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
-use crate::gfx::{self, Canvas};
+use crate::gfx::{self, Canvas, Rect};
 use crate::ui::Ui;
 
 const LOGICAL_W: f32 = 1240.0;
@@ -35,6 +35,8 @@ struct AppState {
     old_bmp: HGDIOBJ,
     buf_w: i32,
     buf_h: i32,
+    /// 下一次 WM_PAINT 只重绘这块（逻辑坐标）；None = 整窗
+    dirty: Option<Rect>,
 }
 
 fn load_cursor(id: PCWSTR) -> HCURSOR {
@@ -65,12 +67,35 @@ impl AppState {
         }
         let mut ps = PAINTSTRUCT::default();
         let hdc = BeginPaint(hwnd, &mut ps);
+        let partial = self.dirty.take();
         if let Some(c) = Canvas::new(self.buf_dc, self.dpi) {
             let lw = w as f32 / self.dpi;
             let lh = h as f32 / self.dpi;
-            self.ui.paint(&c, lw, lh);
+            match partial {
+                Some(r) => {
+                    // 只画进这块（缓冲区其余部分保留上一帧内容），后面也只拷这块
+                    let st = c.clip(r);
+                    self.ui.paint(&c, lw, lh);
+                    c.restore(st);
+                }
+                None => self.ui.paint(&c, lw, lh),
+            }
         }
-        let _ = BitBlt(hdc, 0, 0, w, h, Some(self.buf_dc), 0, 0, SRCCOPY);
+        match partial {
+            Some(r) => {
+                let d = self.dpi;
+                let x0 = (r.x * d).floor() as i32 - 2;
+                let y0 = (r.y * d).floor() as i32 - 2;
+                let x1 = ((r.x + r.w) * d).ceil() as i32 + 2;
+                let y1 = ((r.y + r.h) * d).ceil() as i32 + 2;
+                let bw = (x1 - x0).max(1).min(w);
+                let bh = (y1 - y0).max(1).min(h);
+                let _ = BitBlt(hdc, x0, y0, bw, bh, Some(self.buf_dc), x0, y0, SRCCOPY);
+            }
+            None => {
+                let _ = BitBlt(hdc, 0, 0, w, h, Some(self.buf_dc), 0, 0, SRCCOPY);
+            }
+        }
         let _ = EndPaint(hwnd, &ps);
     }
 
@@ -208,7 +233,24 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         WM_TIMER => {
             // 只有动画进行中或提示条过期需要重绘时才刷新，平时不空转
             if st.ui.on_tick() {
-                let _ = InvalidateRect(Some(hwnd), None, false);
+                // 灯效推流只刷预览卡那块（真机上整窗重绘会把消息循环拖住，看着就是卡顿）
+                match st.ui.take_dirty() {
+                    Some(r) => {
+                        st.dirty = Some(r);
+                        let d = st.dpi;
+                        let pr = RECT {
+                            left: (r.x * d).floor() as i32 - 2,
+                            top: (r.y * d).floor() as i32 - 2,
+                            right: ((r.x + r.w) * d).ceil() as i32 + 2,
+                            bottom: ((r.y + r.h) * d).ceil() as i32 + 2,
+                        };
+                        let _ = InvalidateRect(Some(hwnd), Some(&pr), false);
+                    }
+                    None => {
+                        st.dirty = None;
+                        let _ = InvalidateRect(Some(hwnd), None, false);
+                    }
+                }
             }
             LRESULT(0)
         }
@@ -446,6 +488,7 @@ pub fn run(demo: bool, safe: bool) -> i32 {
             old_bmp: HGDIOBJ::default(),
             buf_w: 0,
             buf_h: 0,
+            dirty: None,
         });
         let ptr = Box::into_raw(state);
 

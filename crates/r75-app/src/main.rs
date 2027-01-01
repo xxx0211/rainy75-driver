@@ -20,6 +20,8 @@ mod dpi;
 mod dialog;
 mod input;
 #[cfg(windows)]
+mod light_stream;
+#[cfg(windows)]
 mod selftest;
 mod gfx;
 #[cfg(windows)]

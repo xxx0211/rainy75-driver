@@ -166,7 +166,7 @@ dependencies = [
 
 [[package]]
 name = "r75-app"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "color_quant",
  "gif",
@@ -179,7 +179,7 @@ dependencies = [
 
 [[package]]
 name = "r75-cli"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "r75-hid",
  "r75-proto",
@@ -187,7 +187,7 @@ dependencies = [
 
 [[package]]
 name = "r75-hid"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "hidapi",
  "r75-proto",
@@ -195,14 +195,14 @@ dependencies = [
 
 [[package]]
 name = "r75-light"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "r75-proto",
 ]
 
 [[package]]
 name = "r75-proto"
-version = "0.6.8"
+version = "0.6.9"
 
 [[package]]
 name = "shlex"

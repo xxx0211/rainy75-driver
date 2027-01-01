@@ -4,6 +4,7 @@
 //! 所有写操作都走 r75-proto 的厂商协议（与官方驱动同一套帧格式）。
 
 use std::collections::VecDeque;
+use crate::light_stream;
 use r75_proto::ips;
 use r75_proto::module::{self as mmod, ModuleKind, ModuleReport};
 use std::time::Instant;
@@ -333,7 +334,13 @@ pub struct Ui {
     sel_y: f32,
     /// 收起状态下悬停图标的名称提示
     tooltip: Option<(Rect, String)>,
-    session: Option<Session>,
+    session: Option<light_stream::SharedSession>,
+    /// 灯效推流线程（界面只投帧，发送在后台，避免真机上卡 UI）
+    streamer: Option<light_stream::LightStreamer>,
+    /// 本帧只有这块变了（逻辑坐标）；None = 整窗重绘
+    dirty: Option<Rect>,
+    /// 灯效页预览卡位置（上次绘制时记录，用于局部重绘）
+    light_card: Option<Rect>,
     status: DeviceStatus,
 
     keymap: Vec<Vec<i16>>,
@@ -476,6 +483,9 @@ impl Ui {
             pick_hue: 160,
             engine: RtRack::new(),
             streaming: false,
+            streamer: None,
+            dirty: None,
+            light_card: None,
             live_colors: [[0u8, 0, 0]; LIGHTS],
             sel_layer: 1,
             demo_step: 0.0,
@@ -842,8 +852,51 @@ impl Ui {
         self.toast = Some(Toast { text: s.into(), at: Instant::now(), bad: true });
     }
 
-    fn session(&mut self) -> Result<&mut Session, String> {
-        self.session.as_mut().ok_or_else(|| "键盘未连接".to_string())
+    /// 借用共享的设备句柄（界面与推流线程串行使用同一句柄，避免应答串包）
+    fn session(&mut self) -> Result<std::sync::MutexGuard<'_, Session>, String> {
+        let a = self.session.as_ref().ok_or_else(|| "键盘未连接".to_string())?;
+        Ok(light_stream::lock_session(a))
+    }
+
+    fn sess(&mut self) -> Option<std::sync::MutexGuard<'_, Session>> {
+        self.session.as_ref().map(light_stream::lock_session)
+    }
+
+    /// 拿设备句柄做一件事：先克隆 Arc 再上锁，调用期间不再借 self，方便在闭包里改自己的字段
+    fn with_session<T>(&mut self, f: impl FnOnce(&mut Session) -> T) -> Option<T> {
+        let arc = self.session.clone()?;
+        let mut g = light_stream::lock_session(&arc);
+        Some(f(&mut g))
+    }
+
+    /// 推流线程按连接方式取节奏：2.4G 带宽小，放宽到 45 ms；有线 30 ms 对齐界面刷新
+    fn stream_gap_ms(&self) -> u64 {
+        if self.status.wireless { 45 } else { 30 }
+    }
+
+    fn ensure_streamer(&mut self) {
+        if self.streamer.is_some() || self.demo {
+            return;
+        }
+        let Some(sess) = self.session.as_ref().cloned() else {
+            return;
+        };
+        let st = light_stream::LightStreamer::new(sess);
+        st.start(self.stream_gap_ms());
+        crate::diag::log(&format!("推流开始：最小帧间隔 {} ms（无线={}）", self.stream_gap_ms(), self.status.wireless));
+        self.streamer = Some(st);
+    }
+
+    fn stop_streamer(&mut self) {
+        if let Some(st) = &self.streamer {
+            st.stop();
+        }
+    }
+
+    fn drop_streamer(&mut self) {
+        if let Some(mut st) = self.streamer.take() {
+            st.shutdown();
+        }
     }
 
     fn run_job(&mut self, job: Job) {
@@ -857,8 +910,12 @@ impl Ui {
                         self.status.connected = true;
                         self.status.wireless = s.wireless;
                         self.status.product = s.product.clone();
-                        self.session = Some(s);
-                        self.jobs.extend([
+                        self.session = Some(std::sync::Arc::new(std::sync::Mutex::new(s)));
+                        // 换了句柄，旧推流线程要丢掉（它握的是旧设备）
+                        self.drop_streamer();
+                        // 连接后一次性把初始状态全部读回来。原来拆成 10 个任务、每个 tick 只跑一个
+                        //（30 ms 一次），真机上就表现成「连上要好几秒」；而且中间还要重绘 10 次。
+                        for j in [
                             Job::Status,
                             Job::Keymap,
                             Job::Light,
@@ -869,7 +926,10 @@ impl Ui {
                             Job::Names,
                             Job::Battery,
                             Job::DetectModule,
-                        ]);
+                        ] {
+                            self.run_job(j);
+                        }
+
                     }
                     Err(e) => {
                         self.status.connected = false;
@@ -880,7 +940,7 @@ impl Ui {
             Job::Status => {
                 let wireless = self.status.wireless;
                 let r = (|| -> Result<(Vec<u8>, Option<[u8; 3]>, bool, u8, usize, [bool; CONFIGS]), String> {
-                    let s = self.session()?;
+                    let mut s = self.session()?;
                     let fw = s.read_param_all(P_FW_VERSION)?;
                     let mut rx = None;
                     let mut online = true;
@@ -927,8 +987,9 @@ impl Ui {
             }
             Job::Light => {
                 let r = (|| -> Result<(), String> {
-                    let s = self.session()?;
-                    let l = LightState::decode(&s.read_param_all(P_LIGHT_MODE)?);
+                    let l = self
+                        .with_session(|s| s.read_param_all(P_LIGHT_MODE).map(|d| LightState::decode(&d)))
+                        .ok_or_else(|| "键盘未连接".to_string())??;
                     self.light = l;
                     Ok(())
                 })();
@@ -938,9 +999,13 @@ impl Ui {
             }
             Job::Static => {
                 let r = (|| -> Result<(), String> {
-                    let s = self.session()?;
-                    let rgb = s.read_param_all(P_KEY_RGB)?;
-                    let flags = s.read_param_all(P_KEY_STATIC)?;
+                    let (rgb, flags) = self
+                        .with_session(|s| {
+                            let rgb = s.read_param_all(P_KEY_RGB)?;
+                            let flags = s.read_param_all(P_KEY_STATIC)?;
+                            Ok::<_, String>((rgb, flags))
+                        })
+                        .ok_or_else(|| "键盘未连接".to_string())??;
                     let (colors, sel) = light::decode_static(&rgb, &flags);
                     self.static_colors = colors;
                     self.static_sel = sel;
@@ -952,7 +1017,7 @@ impl Ui {
             }
             Job::Macros => {
                 let r = (|| -> Result<(Vec<MacroSlot>, Vec<u8>), String> {
-                    let s = self.session()?;
+                    let mut s = self.session()?;
                     let en = s.read_param_all(P_MACRO_ENABLED)?;
                     let counts = s.read_param_all(P_MACRO_COUNT)?;
                     let offs = s.read_param_all(P_MACRO_OFFSET)?;
@@ -997,7 +1062,7 @@ impl Ui {
             }
             Job::Debounce => {
                 let r = (|| -> Result<(Vec<u8>, Vec<u8>), String> {
-                    let s = self.session()?;
+                    let mut s = self.session()?;
                     let down = s.read_param_all(P_DEBOUNCE_DOWN)?;
                     let up = s.read_param_all(P_DEBOUNCE_UP)?;
                     Ok((down, up))
@@ -1012,7 +1077,7 @@ impl Ui {
             }
             Job::Sleep => {
                 let r = (|| -> Result<(Vec<u8>, Vec<u8>), String> {
-                    let s = self.session()?;
+                    let mut s = self.session()?;
                     let b = s.read_param_all(P_SLEEP)?;
                     let inp = s.read_param_all(P_INPUT_MODE)?;
                     Ok((b, inp))
@@ -1029,9 +1094,13 @@ impl Ui {
             }
             Job::Battery => {
                 let r = (|| -> Result<(), String> {
-                    let s = self.session()?;
-                    let (pct, ch) = s.battery()?;
-                    s.remember_battery((pct, ch));
+                    let (pct, ch) = self
+                        .with_session(|s| {
+                            let (pct, ch) = s.battery()?;
+                            s.remember_battery((pct, ch));
+                            Ok::<_, String>((pct, ch))
+                        })
+                        .ok_or_else(|| "键盘未连接".to_string())??;
                     self.status.battery = Some(pct);
                     self.status.charge = ch;
                     Ok(())
@@ -1041,10 +1110,8 @@ impl Ui {
                 }
             }
             Job::DetectModule => {
-                let report = match self.session.as_mut() {
-                    Some(s) => s.detect_module(),
-                    None => ModuleReport::broken("键盘没连上，没法探测模块位".into()),
-                };
+                let report = self.with_session(|s| s.detect_module())
+                    .unwrap_or_else(|| ModuleReport::broken("键盘没连上，没法探测模块位".into()));
                 // 固件能认的（屏幕 / 矩阵屏）以固件为准；旋钮与空位无法区分，保留用户手选
                 match report.kind {
                     ModuleKind::Ips => {
@@ -1085,7 +1152,7 @@ impl Ui {
             }
             Job::ScreenList => {
                 let r = (|| -> Result<(Vec<ips::SlotFile>, Option<[u8; 2]>), String> {
-                    let s = self.session()?;
+                    let mut s = self.session()?;
                     let list = s.ips_list()?;
                     let ver = s.ips_version().ok().flatten();
                     Ok((list, ver))
@@ -1112,7 +1179,7 @@ impl Ui {
             }
             Job::ScreenVersion => {
                 let ver = (|| -> Result<Option<[u8; 2]>, String> {
-                    let s = self.session()?;
+                    let mut s = self.session()?;
                     s.ips_version()
                 })();
                 match ver {
@@ -1147,7 +1214,7 @@ impl Ui {
         }
         let data = self.light.encode();
         let r = (|| -> Result<(), String> {
-            let s = self.session()?;
+            let mut s = self.session()?;
             s.write_param(P_LIGHT_MODE, 0, &data, 1)?;
             Ok(())
         })();
@@ -1166,7 +1233,7 @@ impl Ui {
             return;
         }
         let r = (|| -> Result<(), String> {
-            let s = self.session()?;
+            let mut s = self.session()?;
             s.write_param(P_KEY_RGB, 0, &rgb, 3)?;
             s.write_param(P_KEY_STATIC, 0, &flags, 1)?;
             Ok(())
@@ -1221,7 +1288,7 @@ impl Ui {
             return;
         }
         let r = (|| -> Result<(), String> {
-            let s = self.session()?;
+            let mut s = self.session()?;
             s.write_param(P_MACRO_DATA, offset, &bytes, 1)?;
             s.write_param(P_MACRO_OFFSET, (2 * index) as u16, &offset.to_le_bytes(), 2)?;
             s.write_param(P_MACRO_COUNT, (2 * index) as u16, &(actions.len() as u16).to_le_bytes(), 2)?;
@@ -1246,7 +1313,7 @@ impl Ui {
             return;
         }
         let r = (|| -> Result<(), String> {
-            let s = self.session()?;
+            let mut s = self.session()?;
             s.write_param(P_MACRO_COUNT, (2 * index) as u16, &0u16.to_le_bytes(), 2)?;
             s.write_param(P_MACRO_ENABLED, index as u16, &[0], 1)?;
             Ok(())
@@ -1279,7 +1346,7 @@ impl Ui {
         let slot = self.adv_sel;
         let off = 12 * slot;
         let r = (|| -> Result<(), String> {
-            let s = self.session()?;
+            let mut s = self.session()?;
             s.write_param(P_ADV_DATA, off as u16, &data, 12)?;
             s.write_param(P_ADV_MODE, slot as u16, &[rec.mode], 1)?;
             Ok(())
@@ -1305,7 +1372,7 @@ impl Ui {
         let data = rec.encode();
         let slot = self.adv_sel;
         let r = (|| -> Result<(), String> {
-            let s = self.session()?;
+            let mut s = self.session()?;
             s.write_param(P_ADV_DATA, (12 * slot) as u16, &data, 12)?;
             s.write_param(P_ADV_MODE, slot as u16, &[rec.mode], 1)?;
             Ok(())
@@ -1396,7 +1463,7 @@ impl Ui {
             return;
         }
         let r = (|| -> Result<(), String> {
-            let s = self.session()?;
+            let mut s = self.session()?;
             s.write_param(P_DEBOUNCE_DOWN, 0, &down, 1)?;
             s.write_param(P_DEBOUNCE_UP, 0, &up, 1)?;
             Ok(())
@@ -1581,20 +1648,31 @@ impl Ui {
     }
 
     /// 定时器：跑后台作业、推实时灯效、过期提示。返回是否需要重绘
+    /// 取走本帧脏区（None = 需要整窗重绘）
+    pub fn take_dirty(&mut self) -> Option<Rect> {
+        self.dirty.take()
+    }
+
     pub fn on_tick(&mut self) -> bool {
         let mut redraw = false;
+        // 只有灯效推流这一种刷新可以只重绘预览卡；出现任何别的重绘原因就整窗重绘
+        let mut whole_window = false;
         if let Some(j) = self.jobs.pop_front() {
             self.run_job(j);
             redraw = true;
+            whole_window = true;
         }
         if self.tick_screen() {
             redraw = true;
+            whole_window = true;
         }
         if self.tick_rec() {
             redraw = true;
+            whole_window = true;
         }
         if (self.screen_job.is_some() || self.rec.countdown.is_some()) && self.page == Page::Workshop {
             redraw = true;
+            whole_window = true;
         }
         let now = Instant::now();
         let dt = now.duration_since(self.last_frame).as_secs_f32().min(0.1);
@@ -1609,6 +1687,7 @@ impl Ui {
                 self.sidebar_w = target_w;
             }
             redraw = true;
+            whole_window = true;
         }
         let target_y = self.page_y(self.page);
         if (self.sel_y - target_y).abs() > 0.05 {
@@ -1649,29 +1728,44 @@ impl Ui {
             let colors = self.engine.render(self.clock, dt, &downs);
             self.live_colors = colors;
             if !self.demo {
-                if let Some(s) = self.session.as_mut() {
-                    let frame = light::realtime_frame(&colors);
-                    let _ = s.write_realtime(&frame);
+                // 只投帧给后台线程：界面不再同步等 HID 写完，2.4G 慢的时候也不会拖住消息循环
+                self.ensure_streamer();
+                if let Some(st) = &self.streamer {
+                    st.push(&light::realtime_frame(&colors));
                 }
             }
+        }
+        if !self.streaming {
+            // 停流后不再占用后台线程发送（线程闲置等待，但把状态收一下更干净）
+            self.stop_streamer();
         }
         if let Some(t) = &self.toast {
             if now.duration_since(t.at).as_secs_f32() > 3.2 {
                 self.toast = None;
                 redraw = true;
+                whole_window = true;
             } else if now.duration_since(t.at).as_secs_f32() < 0.1 {
                 redraw = true;
+                whole_window = true;
             }
         }
+        // 决定脏区：只有「刷新原因仅为灯效帧」时才只重绘预览卡，否则整窗
+        self.dirty = if !whole_window && redraw && self.page == Page::Lighting && self.streaming {
+            self.light_card
+        } else {
+            None
+        };
         redraw
     }
 
     pub fn shutdown(&mut self) {
+        // 退出前把最后一张静态画面写进去（关灯/保底），再收线程
+        self.stop_streamer();
         if self.streaming && !self.demo {
-            if let Some(s) = self.session.as_mut() {
-                let _ = s.write_realtime(&light::realtime_frame(&self.static_colors));
-            }
+            let frame = light::realtime_frame(&self.static_colors);
+            let _ = self.with_session(|s| s.write_realtime(&frame));
         }
+        self.drop_streamer();
     }
 
     fn apply_slider(&mut self, sl: Slider, x: f32) {
@@ -1788,6 +1882,7 @@ impl Ui {
                 }
             }
             Act::Reconnect => {
+                self.drop_streamer();
                 self.session = None;
                 self.status.connected = false;
                 self.jobs.push_back(Job::Connect);
@@ -2102,7 +2197,7 @@ impl Ui {
                 self.enabled_configs[c] = !self.enabled_configs[c];
                 if !self.demo {
                     let data = self.enabled_configs.iter().map(|b| *b as u8).collect::<Vec<u8>>();
-                    if let Some(s) = self.session.as_mut() {
+                    if let Some(mut s) = self.sess() {
                         let _ = s.write_param(P_ENABLED_CONFIGS, 0, &data, 1);
                     }
                 }
@@ -2198,8 +2293,8 @@ impl Ui {
                     self.screen_msg = Some((format!("槽位 {slot} 已清空（演示）"), true));
                 } else if self.screen_slots[(slot - 1) as usize].is_none() {
                     self.screen_msg = Some((format!("槽位 {slot} 本来就是空的"), false));
-                } else if let Some(sess) = self.session.as_mut() {
-                    match sess.ips_remove(slot) {
+                } else if let Some(r) = self.with_session(|s| s.ips_remove(slot)) {
+                    match r {
                         Ok(()) => {
                             self.screen_msg = Some((format!("槽位 {slot} 已删除"), true));
                             self.jobs.push_back(Job::ScreenList);
@@ -2402,7 +2497,7 @@ impl Ui {
     fn write_adv_off_at(&mut self, slot: usize) -> Result<(), String> {
         let data = self.adv[slot].encode();
         let off = 12 * slot;
-        let s = self.session()?;
+        let mut s = self.session()?;
         s.write_param(P_ADV_DATA, off as u16, &data, 12)?;
         s.write_param(P_ADV_MODE, slot as u16, &[0], 1)?;
         Ok(())
@@ -3054,6 +3149,7 @@ impl Ui {
     fn paint_lighting(&mut self, c: &Canvas, body: Rect) {
         // ================= 上：整宽深色键盘预览（Wooting 的键盘区） =================
         let pv_card = Rect::new(body.x, body.y, body.w, 366.0);
+        self.light_card = Some(pv_card);
         self.draw_card(c, pv_card);
         let pv = Rect::new(pv_card.x + 14.0, pv_card.y + 12.0, pv_card.w - 28.0, pv_card.h - 24.0);
         c.fill_round_rect(pv, 12.0, Color::hex(0x1C2024));
@@ -4727,10 +4823,11 @@ impl Ui {
         };
         let mut finished = false;
         let outcome: Result<(), String> = (|| {
-            let sess = match self.session.as_mut() {
-                Some(s) => s,
+            let arc = match self.session.clone() {
+                Some(a) => a,
                 None => return Err("键盘没连上，先插 USB 线".to_string()),
             };
+            let mut sess = light_stream::lock_session(&arc);
             match job.phase {
                 ScreenPhase::Begin => {
                     sess.ips_send(&ips::begin_req(job.slot, job.ext, job.data.len(), job.crc, true)?)?;
