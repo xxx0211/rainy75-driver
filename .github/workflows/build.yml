@@ -41,21 +41,23 @@ jobs:
           New-Item -ItemType Directory -Force -Path $dest | Out-Null
           Copy-Item $dll $dest\rainy75_core.dll
 
-      - name: 还原并构建 WinUI 应用
+      - name: 发布 WinUI 应用（自包含）
         working-directory: app\Rainy75Driver
-        run: dotnet build -c Release -p:Platform=x64
+        run: dotnet publish -c Release -p:Platform=x64 -r win-x64 --self-contained true -p:WindowsAppSDKSelfContained=true -o ..\..\dist\Rainy75Driver
 
-      - name: 收集发布产物
+      - name: 复制核心库 DLL 到发布目录（落到 exe 旁边）
         run: |
-          $out = "dist\Rainy75Driver"
-          New-Item -ItemType Directory -Force -Path $out | Out-Null
-          $bin = "app\Rainy75Driver\bin\x64\Release\net8.0-windows10.0.19041.0"
-          Copy-Item "$bin\Rainy75Driver.exe" $out\
-          Copy-Item "$bin\rainy75_core.dll" $out\
-          Get-ChildItem $out
+          Copy-Item "rust-core\target\x86_64-pc-windows-msvc\release\rainy75_core.dll" "dist\Rainy75Driver\rainy75_core.dll" -Force
+          Get-ChildItem dist\Rainy75Driver | Select-Object Name, Length
+
+      - name: 打包发布目录
+        run: |
+          Compress-Archive -Path dist\Rainy75Driver\* -DestinationPath dist\Rainy75Driver-win-x64.zip -Force
 
       - name: 上传构建产物
         uses: actions/upload-artifact@v4
         with:
           name: Rainy75Driver-windows-x64
-          path: dist/Rainy75Driver
+          path: |
+            dist/Rainy75Driver
+            dist/Rainy75Driver-win-x64.zip
