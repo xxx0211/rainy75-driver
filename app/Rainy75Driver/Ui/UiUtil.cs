@@ -27,7 +27,7 @@ public static class UiUtil
             if (Application.Current.Resources[key] is Color c) return c;
         }
         catch { }
-        return Color.FromArgb(128, 128, 128);
+        return Color.FromArgb(255, 128, 128, 128);
     }
 
     public static Color Rgb(byte r, byte g, byte b, byte a = 255) => Color.FromArgb(a, r, g, b);

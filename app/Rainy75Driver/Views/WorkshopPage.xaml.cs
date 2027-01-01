@@ -125,7 +125,7 @@ public sealed partial class WorkshopPage : Page
             MatrixModeCombo.SelectedIndex = modes.Count > 0 ? modeIdx : -1;
             MxHSlider.Value = h;
             MxSSlider.Value = s;
-            MxVSlider.Value = Math.Min(v, 240);
+            MxVSlider.Value = Math.Min((int)v, 240);
             MxSpdSlider.Value = speed;
             MxHVal.Text = $"{h}";
             MxSVal.Text = $"{s}";
