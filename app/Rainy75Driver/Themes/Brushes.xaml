@@ -5,6 +5,12 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
+  <!-- 背景渐变（左上淡蓝 → 右下淡紫） -->
+  <LinearGradientBrush x:Key="AppBackgroundBrush" StartPoint="0,0" EndPoint="1,1">
+    <GradientStop Color="#E7F1F9" Offset="0.0" />
+    <GradientStop Color="#D1C8F2" Offset="1.0" />
+  </LinearGradientBrush>
+
   <!-- 亚克力玻璃表面 -->
   <AcrylicBrush x:Key="CardBrush" TintColor="#FFFFFF" TintOpacity="0.62" TintLuminosityOpacity="0.55" FallbackColor="#C8FFFFFF" />
   <AcrylicBrush x:Key="SidebarBrush" TintColor="#FFFFFF" TintOpacity="0.45" TintLuminosityOpacity="0.65" FallbackColor="#B8FFFFFF" />

@@ -29,8 +29,8 @@ public static class ThemeManager
         SetSolid("DividerBrush", dark ? 0x1AFFFFFFu : 0x26FFFFFFu);
 
         // 主色（深色下提亮一档）
-        SetSolid("AccentBrush", dark ? 0x8C74E8u : 0x7B61D6u);
-        SetSolid("AccentHoverBrush", dark ? 0x9B86F0u : 0x6A52C4u);
+        SetSolid("AccentBrush", dark ? 0xFF8C74E8u : 0xFF7B61D6u);
+        SetSolid("AccentHoverBrush", dark ? 0xFF9B86F0u : 0xFF6A52C4u);
         SetSolid("AccentSoftBrush", dark ? 0x4D8C74E8u : 0x337B61D6u);
         SetSolid("AccentSofterBrush", dark ? 0x338C74E8u : 0x1F7B61D6u);
 
