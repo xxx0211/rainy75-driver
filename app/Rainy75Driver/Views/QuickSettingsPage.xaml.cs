@@ -56,8 +56,8 @@ public sealed partial class QuickSettingsPage : Page
             var lm = snap.Light;
             LightToggle.IsChecked = lm.Enabled;
             LightName.Text = $"灯效 · {st.EffectName(lm.Mode)}";
-            BrightSlider.Value = Math.Clamp(lm.V, 0, 240);
-            BrightVal.Text = $"亮度 {Math.Round(Math.Clamp(lm.V, 0, 240) / 240.0 * 100)}%";
+            BrightSlider.Value = Math.Clamp((int)lm.V, 0, 240);
+            BrightVal.Text = $"亮度 {Math.Round(Math.Clamp((int)lm.V, 0, 240) / 240.0 * 100)}%";
 
             for (int i = 0; i < _rateButtons.Length; i++)
             {

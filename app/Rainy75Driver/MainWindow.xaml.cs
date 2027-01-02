@@ -17,7 +17,7 @@ namespace Rainy75Driver;
 public sealed partial class MainWindow : Window
 {
     /// <summary>当前主窗口（供子页面获取 HWND，如文件选择器）。</summary>
-    public static MainWindow? Current { get; private set; }
+    public static MainWindow? Instance { get; private set; }
 
     private static readonly string[] Titles =
     {
@@ -46,7 +46,7 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        Current = this;
+        Instance = this;
         Title = "Rainy75 V2";
         _railNav = new[] { Rail0, Rail1, Rail2, Rail3, Rail4, Rail5, Rail6, Rail7 };
         _textNav = new[] { Nav0, Nav1, Nav2, Nav3, Nav4, Nav5, Nav6, Nav7 };

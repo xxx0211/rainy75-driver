@@ -56,7 +56,7 @@ public sealed partial class SoftwareSettingsPage : Page
         s.Save();
         UiUtil.SetPill(ThemeLight, t == 0);
         UiUtil.SetPill(ThemeDark, t != 0);
-        MainWindow.Current?.ApplyTheme();
+        MainWindow.Instance?.ApplyTheme();
     }
 
     private void AutoStart_Click(object sender, RoutedEventArgs e)
@@ -94,7 +94,7 @@ public sealed partial class SoftwareSettingsPage : Page
 
     private void ResetWindow_Click(object sender, RoutedEventArgs e)
     {
-        MainWindow.Current?.ResetWindowSize();
+        MainWindow.Instance?.ResetWindowSize();
     }
 
     private void OpenDir_Click(object sender, RoutedEventArgs e)

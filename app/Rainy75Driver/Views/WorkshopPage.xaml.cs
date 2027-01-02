@@ -230,9 +230,9 @@ public sealed partial class WorkshopPage : Page
         try
         {
             var picker = new FileOpenPicker();
-            if (MainWindow.Current != null)
+            if (MainWindow.Instance != null)
             {
-                var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(MainWindow.Current);
+                var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(MainWindow.Instance);
                 WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
             }
             picker.FileTypeFilter.Add(".bin");
