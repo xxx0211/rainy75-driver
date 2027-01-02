@@ -36,21 +36,21 @@
   <x:Double x:Key="RadiusSM">6</x:Double>
 
   <!-- 键帽彩虹配色（按效果图第一行采样：粉→橙→黄→绿→青→蓝→紫→粉） -->
-  <Color x:Key="Keycap0">#EFB0B8</Color>
-  <Color x:Key="Keycap1">#FDC9A9</Color>
-  <Color x:Key="Keycap2">#F8DBAC</Color>
-  <Color x:Key="Keycap3">#F1E6AF</Color>
-  <Color x:Key="Keycap4">#D7E4A0</Color>
-  <Color x:Key="Keycap5">#CADAD0</Color>
-  <Color x:Key="Keycap6">#C0F1CE</Color>
-  <Color x:Key="Keycap7">#B1E7D0</Color>
+  <Color x:Key="Keycap0">#F3B4C2</Color>
+  <Color x:Key="Keycap1">#F9C3AE</Color>
+  <Color x:Key="Keycap2">#FBCBA4</Color>
+  <Color x:Key="Keycap3">#F8E3A9</Color>
+  <Color x:Key="Keycap4">#E9EAAE</Color>
+  <Color x:Key="Keycap5">#D5E9B2</Color>
+  <Color x:Key="Keycap6">#C4EFC6</Color>
+  <Color x:Key="Keycap7">#B5EDD2</Color>
   <Color x:Key="Keycap8">#AEE8E4</Color>
-  <Color x:Key="Keycap9">#A2DDE9</Color>
-  <Color x:Key="Keycap10">#C1D1E9</Color>
-  <Color x:Key="Keycap11">#CAE3FB</Color>
-  <Color x:Key="Keycap12">#95B0ED</Color>
-  <Color x:Key="Keycap13">#9B98E4</Color>
-  <Color x:Key="Keycap14">#AE97E3</Color>
-  <Color x:Key="Keycap15">#E7A9C5</Color>
+  <Color x:Key="Keycap9">#A6DDF0</Color>
+  <Color x:Key="Keycap10">#B0D4F2</Color>
+  <Color x:Key="Keycap11">#AEBDF0</Color>
+  <Color x:Key="Keycap12">#A8A4EC</Color>
+  <Color x:Key="Keycap13">#B29AE8</Color>
+  <Color x:Key="Keycap14">#CDA4E6</Color>
+  <Color x:Key="Keycap15">#E9AEDD</Color>
 
 </ResourceDictionary>

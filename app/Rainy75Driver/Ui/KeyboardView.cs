@@ -26,7 +26,8 @@ public sealed class KeyVisual
 public static class KeyboardView
 {
     public const double Unit = 100.0;
-    private const double CapDepth = 9.0; // 键帽侧面厚度（露出在帽面下方）
+    private const double CapDepth = 8.0;  // 键帽侧面厚度（露出在帽面下方）
+    private const double ShadowDrop = 8.0; // 键帽底部投影下移量
 
     public static double CanvasWidth(int cols) => cols * Unit;
     public static double CanvasHeight(double rowPitch) => 5 * rowPitch * Unit + Unit;
@@ -49,28 +50,50 @@ public static class KeyboardView
         {
             double w = def.W * Unit - 8;
             double h = def.H * Unit - 8;
-            double radius = def.W >= 1.5 ? 21 : 17;
+            double radius = def.W >= 1.5 ? 20 : 17;
             double capH = h - CapDepth;
             Color baseColor = KeycapBaseColor(def, dim);
 
-            // 容器：同尺寸，键帽帽面贴顶、侧壁贴底，形成悬浮的立体键帽
             var holder = new Grid { Width = w, Height = h };
 
-            // ① 彩色侧壁（更深的一层，从帽面下方露出，形成厚度）
-            var skirt = new Border
+            // ① 键帽落影：往下偏移的深色圆角块（叠两层模拟柔和阴影）
+            holder.Children.Add(new Border
+            {
+                Width = w,
+                Height = capH,
+                CornerRadius = new CornerRadius(radius),
+                VerticalAlignment = VerticalAlignment.Top,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(1, ShadowDrop + 3, 0, 0),
+                Background = new SolidColorBrush(Color.FromArgb(dim ? (byte)0x14 : (byte)0x24, 0x2B, 0x35, 0x55)),
+                IsHitTestVisible = false,
+            });
+            holder.Children.Add(new Border
+            {
+                Width = w,
+                Height = capH,
+                CornerRadius = new CornerRadius(radius),
+                VerticalAlignment = VerticalAlignment.Top,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0.5, ShadowDrop, 0, 0),
+                Background = new SolidColorBrush(Color.FromArgb(dim ? (byte)0x22 : (byte)0x3A, 0x2B, 0x35, 0x55)),
+                IsHitTestVisible = false,
+            });
+
+            // ② 彩色侧壁（更深的一层，从帽面下方露出，形成键帽厚度）
+            holder.Children.Add(new Border
             {
                 Width = w,
                 Height = capH,
                 CornerRadius = new CornerRadius(radius),
                 VerticalAlignment = VerticalAlignment.Bottom,
                 Background = SideWallBrush(baseColor),
-                BorderBrush = new SolidColorBrush(Color.FromArgb(0x55, 0x1A, 0x23, 0x31)),
+                BorderBrush = new SolidColorBrush(Color.FromArgb(0x40, 0x2B, 0x35, 0x55)),
                 BorderThickness = new Thickness(1),
                 IsHitTestVisible = false,
-            };
-            holder.Children.Add(skirt);
+            });
 
-            // ② 键帽帽面：左上镜面反光 → 亮化基色 → 基色 → 底部压暗
+            // ③ 键帽帽面：顶部镜面高光 → 亮化果冻色 → 基色 → 底部压暗
             var cap = new Border
             {
                 Width = w,
@@ -83,40 +106,38 @@ public static class KeyboardView
             };
             holder.Children.Add(cap);
 
-            // ③ 顶部果冻高光带（贴合帽面上沿的弧形反光）
-            var gloss = new Border
+            // ④ 帽面上沿果冻高光带
+            holder.Children.Add(new Border
             {
-                Width = Math.Max(0, w - 14),
-                Height = Math.Max(8, capH * 0.32),
+                Width = Math.Max(0, w - 16),
+                Height = Math.Max(10, capH * 0.36),
                 CornerRadius = new CornerRadius(radius - 4),
                 VerticalAlignment = VerticalAlignment.Top,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Margin = new Thickness(0, 5, 0, 0),
                 IsHitTestVisible = false,
                 Background = GlossBrush(dim),
-            };
-            holder.Children.Add(gloss);
+            });
 
-            // ④ 左上角镜面亮点
-            var spark = new Ellipse
+            // ⑤ 左上角镜面亮点
+            holder.Children.Add(new Ellipse
             {
-                Width = Math.Max(8, w * 0.16),
-                Height = Math.Max(4, capH * 0.07),
-                Fill = new SolidColorBrush(Color.FromArgb(dim ? (byte)0x55 : (byte)0xB8, 0xFF, 0xFF, 0xFF)),
+                Width = Math.Max(9, w * 0.15),
+                Height = Math.Max(4, capH * 0.06),
+                Fill = new SolidColorBrush(Color.FromArgb(dim ? (byte)0x50 : (byte)0xCC, 0xFF, 0xFF, 0xFF)),
                 HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(radius * 0.9, capH * 0.13, 0, 0),
+                Margin = new Thickness(radius * 0.95, capH * 0.15, 0, 0),
                 IsHitTestVisible = false,
-            };
-            holder.Children.Add(spark);
+            });
 
-            // ⑤ 键名：居中在帽面上（略偏上，让出底部厚度）
+            // ⑥ 键名：居中在帽面上（略偏上让出底部厚度）
             var label = new TextBlock
             {
                 Text = def.Name,
-                FontSize = def.W >= 1.5 ? 19 : 22,
+                FontSize = def.W >= 1.5 ? 15 : 17,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                Foreground = UiUtil.Solid(0x1A, 0x23, 0x31),
+                Foreground = new SolidColorBrush(Color.FromArgb(0xE6, 0x2B, 0x35, 0x4D)),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(0, 0, 0, CapDepth),

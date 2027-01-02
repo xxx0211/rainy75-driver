@@ -216,7 +216,18 @@ public sealed partial class MainWindow : Window
         var st = AppState.Current;
 
         SideLink.Text = st.LinkLabel;
-        SideBattery.Text = st.BatteryPercent.HasValue ? $"{st.BatteryPercent}%" : "--%";
+        if (st.BatteryPercent.HasValue)
+        {
+            SideBattery.Text = $"{st.BatteryPercent}%";
+            BatteryHost.Opacity = 1;
+            BatFill.Width = Math.Clamp(16.0 * st.BatteryPercent.Value / 100.0, 1.5, 16);
+        }
+        else
+        {
+            SideBattery.Text = "--%";
+            BatteryHost.Opacity = 0.35;
+            BatFill.Width = 3;
+        }
         LinkDot.Fill = st.Connected ? UiUtil.Brush("OkBrush") : UiUtil.Brush("TextFaintBrush");
 
         string battery = st.BatteryPercent.HasValue ? $"{st.BatteryPercent}%" : "--";
@@ -263,11 +274,12 @@ public sealed partial class MainWindow : Window
             // 侧栏文字：选中为淡紫渐变胶囊 + 紫字加粗
             var tb = _textNav[i];
             tb.Background = on ? UiUtil.Paint("NavSelBrush") : UiUtil.Brush("TransparentBrush");
+            tb.BorderBrush = on ? UiUtil.Paint("GlassStrokeBrush") : UiUtil.Brush("TransparentBrush");
             tb.Foreground = on ? UiUtil.Brush("AccentBrush") : UiUtil.Brush("TextSecondaryBrush");
             tb.FontWeight = on ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
-            // 图标轨：选中变紫并带浅紫底
+            // 图标轨：选中项仅图标变紫（无底色块）
             var rb = _railNav[i];
-            rb.Background = on ? UiUtil.Brush("AccentSofterBrush") : UiUtil.Brush("TransparentBrush");
+            rb.Background = UiUtil.Brush("TransparentBrush");
             rb.Foreground = on ? UiUtil.Brush("AccentBrush") : UiUtil.Brush("TextSecondaryBrush");
         }
         ContentFrame.Navigate(PageTypes[idx]);

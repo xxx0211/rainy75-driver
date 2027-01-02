@@ -1,6 +1,7 @@
 <Page x:Class="Rainy75Driver.Views.QuickSettingsPage"
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:ui="using:Rainy75Driver.Ui">
 
   <Grid RowSpacing="4">
     <Grid.RowDefinitions>
@@ -8,15 +9,15 @@
       <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
 
-    <!-- 键盘玻璃托板 -->
-    <Border Grid.Row="0" Style="{StaticResource GlassCard}" CornerRadius="28" Padding="18,12" Margin="4,6,4,6">
+    <!-- 键盘玻璃托板（大圆角磨砂玻璃 + 柔和落影） -->
+    <ui:GlassPanel Grid.Row="0" CornerRadius="30" Padding="22,16" Margin="2,2,2,4">
       <Viewbox Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center">
         <Canvas x:Name="KbCanvas" />
       </Viewbox>
-    </Border>
+    </ui:GlassPanel>
 
     <!-- 下方三张信息卡 -->
-    <Grid Grid.Row="1" ColumnSpacing="16" Margin="4,0,4,0">
+    <Grid Grid.Row="1" ColumnSpacing="18" Margin="2,4,2,0">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*" />
         <ColumnDefinition Width="*" />
@@ -24,10 +25,10 @@
       </Grid.ColumnDefinitions>
 
       <!-- 设备 -->
-      <Border Grid.Column="0" Style="{StaticResource GlassCard}">
-        <StackPanel Spacing="12">
+      <ui:GlassPanel Grid.Column="0" Padding="24,22">
+        <StackPanel Spacing="14">
           <TextBlock Text="设备" Style="{StaticResource CardTitle}" />
-          <Grid ColumnSpacing="16" RowSpacing="10">
+          <Grid ColumnSpacing="16" RowSpacing="13">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="Auto" />
               <ColumnDefinition Width="*" />
@@ -55,20 +56,20 @@
             <TextBlock Grid.Row="4" Grid.Column="0" Text="电量" Style="{StaticResource FieldLabel}" />
             <TextBlock x:Name="DevBattery" Grid.Row="4" Grid.Column="1" Text="—" Style="{StaticResource FieldValue}" HorizontalAlignment="Right" />
           </Grid>
-          <Button Content="重新连接" Click="Reconnect_Click" Style="{StaticResource GhostButton}" HorizontalAlignment="Left" />
+          <Button Content="重新连接" Click="Reconnect_Click" Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Margin="0,2,0,0" />
         </StackPanel>
-      </Border>
+      </ui:GlassPanel>
 
       <!-- 背光 -->
-      <Border Grid.Column="1" Style="{StaticResource GlassCard}">
-        <StackPanel Spacing="10">
+      <ui:GlassPanel Grid.Column="1" Padding="24,22">
+        <StackPanel Spacing="12">
           <TextBlock Text="背光" Style="{StaticResource CardTitle}" />
-          <Grid>
+          <Grid Margin="0,4,0,0">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="*" />
               <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="0" Text="开启灯光" FontSize="14" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="0" Text="开启灯光" FontSize="15" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
             <ToggleButton x:Name="LightToggle" Grid.Column="1" Style="{StaticResource GlassSwitch}"
                           HorizontalAlignment="Right" VerticalAlignment="Center" Click="LightToggle_Click" />
           </Grid>
@@ -78,13 +79,13 @@
             <TextBlock x:Name="BrightVal" Text="亮度 --" Style="{StaticResource CaptionText}" />
           </StackPanel>
         </StackPanel>
-      </Border>
+      </ui:GlassPanel>
 
       <!-- 性能 -->
-      <Border Grid.Column="2" Style="{StaticResource GlassCard}">
-        <StackPanel Spacing="12">
+      <ui:GlassPanel Grid.Column="2" Padding="24,22">
+        <StackPanel Spacing="14">
           <TextBlock Text="性能" Style="{StaticResource CardTitle}" />
-          <StackPanel Spacing="6">
+          <StackPanel Spacing="8">
             <TextBlock Text="回报率" Style="{StaticResource FieldLabel}" />
             <Border Style="{StaticResource SegContainer}">
               <Grid ColumnSpacing="2">
@@ -101,15 +102,15 @@
               </Grid>
             </Border>
           </StackPanel>
-          <StackPanel Spacing="2">
-            <Button x:Name="DebDownRow" Click="DebDown_Click" Background="Transparent" BorderThickness="0" Padding="0,4"
+          <StackPanel Spacing="2" Margin="0,4,0,0">
+            <Button x:Name="DebDownRow" Click="DebDown_Click" Background="Transparent" BorderThickness="0" Padding="0,6"
                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
               <Grid>
                 <TextBlock Text="按下消抖" Style="{StaticResource FieldLabel}" />
                 <TextBlock x:Name="DebDownVal" Text="—" Style="{StaticResource FieldValue}" HorizontalAlignment="Right" />
               </Grid>
             </Button>
-            <Button x:Name="DebUpRow" Click="DebUp_Click" Background="Transparent" BorderThickness="0" Padding="0,4"
+            <Button x:Name="DebUpRow" Click="DebUp_Click" Background="Transparent" BorderThickness="0" Padding="0,6"
                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
               <Grid>
                 <TextBlock Text="抬起消抖" Style="{StaticResource FieldLabel}" />
@@ -118,7 +119,7 @@
             </Button>
           </StackPanel>
         </StackPanel>
-      </Border>
+      </ui:GlassPanel>
     </Grid>
   </Grid>
 </Page>
