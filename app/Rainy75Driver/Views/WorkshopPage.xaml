@@ -25,8 +25,8 @@
           <StackPanel Spacing="12">
             <Grid>
               <TextBlock Text="点阵屏" Style="{StaticResource CardTitle}" VerticalAlignment="Center" />
-              <ToggleSwitch x:Name="MatrixToggle" HorizontalAlignment="Right" MinWidth="0" OnContent="" OffContent=""
-                            Toggled="MatrixToggle_Toggled" />
+              <ToggleButton x:Name="MatrixToggle" Style="{StaticResource GlassSwitch}" HorizontalAlignment="Right"
+                            VerticalAlignment="Center" Click="MatrixToggle_Click" />
             </Grid>
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
               <Border Background="#33000000" CornerRadius="12" Padding="10" HorizontalAlignment="Left">

@@ -6,127 +6,126 @@
   <Grid x:Name="RootGrid" Background="{StaticResource AppBackgroundBrush}">
     <Grid.ColumnDefinitions>
       <ColumnDefinition Width="64" />
-      <ColumnDefinition Width="252" />
+      <ColumnDefinition Width="256" />
       <ColumnDefinition Width="*" />
     </Grid.ColumnDefinitions>
 
-    <!-- 最左图标轨 -->
+    <!-- 图标轨：R 徽标 + 8 项导航图标（与侧栏文字行逐行对齐） -->
     <Border Grid.Column="0" Background="{StaticResource RailBrush}" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,1,0">
-      <StackPanel HorizontalAlignment="Center" Spacing="12" Margin="0,18,0,0">
-        <Border Width="40" Height="40" CornerRadius="20" Background="{StaticResource AccentBrush}">
-          <TextBlock Text="R" Foreground="White" FontSize="20" FontWeight="Bold"
-                     HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </Border>
-        <Border Width="36" Height="36" CornerRadius="10" Background="{StaticResource AccentSoftBrush}">
-          <FontIcon Glyph="&#xE765;" FontSize="16" Foreground="{StaticResource AccentBrush}" />
-        </Border>
-        <Border Width="36" Height="36" CornerRadius="10" Background="{StaticResource TransparentBrush}">
-          <FontIcon Glyph="&#xE793;" FontSize="16" Foreground="{StaticResource TextFaintBrush}" />
-        </Border>
-        <Border Width="36" Height="36" CornerRadius="10" Background="{StaticResource TransparentBrush}">
-          <FontIcon Glyph="&#xE713;" FontSize="16" Foreground="{StaticResource TextFaintBrush}" />
-        </Border>
+      <StackPanel>
+        <Grid Height="96">
+          <Border Width="38" Height="38" CornerRadius="12" Background="{StaticResource AccentBrush}"
+                  HorizontalAlignment="Center" VerticalAlignment="Center">
+            <TextBlock Text="R" Foreground="White" FontSize="20" FontWeight="Bold"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+        </Grid>
+        <StackPanel x:Name="RailNav" Spacing="4">
+          <Button x:Name="Rail0" Tag="0" Click="Nav_Click" Width="40" Height="40" Padding="0" CornerRadius="10"
+                  BorderThickness="0" Background="Transparent" HorizontalAlignment="Center"
+                  Foreground="{StaticResource TextSecondaryBrush}">
+            <FontIcon Glyph="&#xE80F;" FontSize="17" />
+          </Button>
+          <Button x:Name="Rail1" Tag="1" Click="Nav_Click" Width="40" Height="40" Padding="0" CornerRadius="10"
+                  BorderThickness="0" Background="Transparent" HorizontalAlignment="Center"
+                  Foreground="{StaticResource TextSecondaryBrush}">
+            <FontIcon Glyph="&#xE765;" FontSize="17" />
+          </Button>
+          <Button x:Name="Rail2" Tag="2" Click="Nav_Click" Width="40" Height="40" Padding="0" CornerRadius="10"
+                  BorderThickness="0" Background="Transparent" HorizontalAlignment="Center"
+                  Foreground="{StaticResource TextSecondaryBrush}">
+            <FontIcon Glyph="&#xE706;" FontSize="17" />
+          </Button>
+          <Button x:Name="Rail3" Tag="3" Click="Nav_Click" Width="40" Height="40" Padding="0" CornerRadius="10"
+                  BorderThickness="0" Background="Transparent" HorizontalAlignment="Center"
+                  Foreground="{StaticResource TextSecondaryBrush}">
+            <FontIcon Glyph="&#xE8FD;" FontSize="17" />
+          </Button>
+          <Button x:Name="Rail4" Tag="4" Click="Nav_Click" Width="40" Height="40" Padding="0" CornerRadius="10"
+                  BorderThickness="0" Background="Transparent" HorizontalAlignment="Center"
+                  Foreground="{StaticResource TextSecondaryBrush}">
+            <FontIcon Glyph="&#xE7C3;" FontSize="17" />
+          </Button>
+          <Button x:Name="Rail5" Tag="5" Click="Nav_Click" Width="40" Height="40" Padding="0" CornerRadius="10"
+                  BorderThickness="0" Background="Transparent" HorizontalAlignment="Center"
+                  Foreground="{StaticResource TextSecondaryBrush}">
+            <FontIcon Glyph="&#xE71D;" FontSize="17" />
+          </Button>
+          <Button x:Name="Rail6" Tag="6" Click="Nav_Click" Width="40" Height="40" Padding="0" CornerRadius="10"
+                  BorderThickness="0" Background="Transparent" HorizontalAlignment="Center"
+                  Foreground="{StaticResource TextSecondaryBrush}">
+            <FontIcon Glyph="&#xE713;" FontSize="17" />
+          </Button>
+          <Button x:Name="Rail7" Tag="7" Click="Nav_Click" Width="40" Height="40" Padding="0" CornerRadius="10"
+                  BorderThickness="0" Background="Transparent" HorizontalAlignment="Center"
+                  Foreground="{StaticResource TextSecondaryBrush}">
+            <FontIcon Glyph="&#xE7F4;" FontSize="17" />
+          </Button>
+        </StackPanel>
       </StackPanel>
     </Border>
 
-    <!-- 侧栏 -->
+    <!-- 侧栏：头部（键盘配置 / Rainy75 V2 · 连接 · 电量）+ 纯文字导航 -->
     <Border Grid.Column="1" Background="{StaticResource SidebarBrush}" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,1,0">
-      <Grid Padding="14,20,14,14">
-        <Grid.RowDefinitions>
-          <RowDefinition Height="Auto" />
-          <RowDefinition Height="Auto" />
-          <RowDefinition Height="*" />
-          <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
-
-        <StackPanel Grid.Row="0" Margin="8,0,0,18" Spacing="4">
-          <TextBlock Text="Rainy75 V2" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
-          <StackPanel Orientation="Horizontal" Spacing="6">
-            <TextBlock x:Name="SideLink" Text="—" FontSize="12" Foreground="{StaticResource TextFaintBrush}" />
-            <TextBlock Text="·" FontSize="12" Foreground="{StaticResource TextFaintBrush}" />
-            <TextBlock x:Name="SideBattery" Text="电池 --" FontSize="12" Foreground="{StaticResource TextFaintBrush}" />
-          </StackPanel>
-        </StackPanel>
-
-        <TextBlock Grid.Row="1" Text="键盘配置" Margin="8,0,0,8" FontSize="12" Foreground="{StaticResource TextFaintBrush}" />
-
-        <StackPanel Grid.Row="2" Spacing="4">
-          <Button x:Name="Nav0" Tag="0" Click="Nav_Click" Height="40" HorizontalAlignment="Stretch"
-                  HorizontalContentAlignment="Left" Padding="12,0" CornerRadius="10" BorderThickness="0"
-                  Background="Transparent" Foreground="{StaticResource TextSecondaryBrush}">
-            <StackPanel Orientation="Horizontal" Spacing="12">
-              <FontIcon Glyph="&#xE80F;" FontSize="16" />
-              <TextBlock Text="快速设置" FontSize="14" VerticalAlignment="Center" />
+      <StackPanel>
+        <Grid Height="96" Padding="18,0,10,0">
+          <StackPanel VerticalAlignment="Center" Spacing="3">
+            <TextBlock Text="键盘配置" FontSize="12" Foreground="{StaticResource TextFaintBrush}" />
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <TextBlock Text="Rainy75 V2" FontSize="20" FontWeight="SemiBold"
+                         Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
+              <Ellipse x:Name="LinkDot" Width="7" Height="7" Fill="{StaticResource OkBrush}"
+                       VerticalAlignment="Center" Margin="6,2,2,0" />
+              <TextBlock x:Name="SideLink" Text="—" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" />
+              <TextBlock Text="🔋" FontSize="11" VerticalAlignment="Center" Margin="4,0,0,0" />
+              <TextBlock x:Name="SideBattery" Text="--%" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" />
             </StackPanel>
+          </StackPanel>
+        </Grid>
+
+        <StackPanel x:Name="NavStack" Spacing="4" Margin="12,0,12,0">
+          <Button x:Name="Nav0" Tag="0" Click="Nav_Click" Height="40" HorizontalAlignment="Stretch"
+                  HorizontalContentAlignment="Left" Padding="14,0" CornerRadius="12" BorderThickness="0"
+                  Background="Transparent" Foreground="{StaticResource TextSecondaryBrush}">
+            <TextBlock Text="快速设置" FontSize="14" />
           </Button>
           <Button x:Name="Nav1" Tag="1" Click="Nav_Click" Height="40" HorizontalAlignment="Stretch"
-                  HorizontalContentAlignment="Left" Padding="12,0" CornerRadius="10" BorderThickness="0"
+                  HorizontalContentAlignment="Left" Padding="14,0" CornerRadius="12" BorderThickness="0"
                   Background="Transparent" Foreground="{StaticResource TextSecondaryBrush}">
-            <StackPanel Orientation="Horizontal" Spacing="12">
-              <FontIcon Glyph="&#xE765;" FontSize="16" />
-              <TextBlock Text="重新映射按键" FontSize="14" VerticalAlignment="Center" />
-            </StackPanel>
+            <TextBlock Text="重新映射按键" FontSize="14" />
           </Button>
           <Button x:Name="Nav2" Tag="2" Click="Nav_Click" Height="40" HorizontalAlignment="Stretch"
-                  HorizontalContentAlignment="Left" Padding="12,0" CornerRadius="10" BorderThickness="0"
+                  HorizontalContentAlignment="Left" Padding="14,0" CornerRadius="12" BorderThickness="0"
                   Background="Transparent" Foreground="{StaticResource TextSecondaryBrush}">
-            <StackPanel Orientation="Horizontal" Spacing="12">
-              <FontIcon Glyph="&#xE793;" FontSize="16" />
-              <TextBlock Text="灯效" FontSize="14" VerticalAlignment="Center" />
-            </StackPanel>
+            <TextBlock Text="灯效" FontSize="14" />
           </Button>
           <Button x:Name="Nav3" Tag="3" Click="Nav_Click" Height="40" HorizontalAlignment="Stretch"
-                  HorizontalContentAlignment="Left" Padding="12,0" CornerRadius="10" BorderThickness="0"
+                  HorizontalContentAlignment="Left" Padding="14,0" CornerRadius="12" BorderThickness="0"
                   Background="Transparent" Foreground="{StaticResource TextSecondaryBrush}">
-            <StackPanel Orientation="Horizontal" Spacing="12">
-              <FontIcon Glyph="&#xE7C3;" FontSize="16" />
-              <TextBlock Text="宏" FontSize="14" VerticalAlignment="Center" />
-            </StackPanel>
+            <TextBlock Text="宏" FontSize="14" />
           </Button>
           <Button x:Name="Nav4" Tag="4" Click="Nav_Click" Height="40" HorizontalAlignment="Stretch"
-                  HorizontalContentAlignment="Left" Padding="12,0" CornerRadius="10" BorderThickness="0"
+                  HorizontalContentAlignment="Left" Padding="14,0" CornerRadius="12" BorderThickness="0"
                   Background="Transparent" Foreground="{StaticResource TextSecondaryBrush}">
-            <StackPanel Orientation="Horizontal" Spacing="12">
-              <FontIcon Glyph="&#xE90F;" FontSize="16" />
-              <TextBlock Text="高级键" FontSize="14" VerticalAlignment="Center" />
-            </StackPanel>
+            <TextBlock Text="高级键" FontSize="14" />
           </Button>
           <Button x:Name="Nav5" Tag="5" Click="Nav_Click" Height="40" HorizontalAlignment="Stretch"
-                  HorizontalContentAlignment="Left" Padding="12,0" CornerRadius="10" BorderThickness="0"
+                  HorizontalContentAlignment="Left" Padding="14,0" CornerRadius="12" BorderThickness="0"
                   Background="Transparent" Foreground="{StaticResource TextSecondaryBrush}">
-            <StackPanel Orientation="Horizontal" Spacing="12">
-              <FontIcon Glyph="&#xE74C;" FontSize="16" />
-              <TextBlock Text="工坊" FontSize="14" VerticalAlignment="Center" />
-            </StackPanel>
+            <TextBlock Text="工坊" FontSize="14" />
           </Button>
           <Button x:Name="Nav6" Tag="6" Click="Nav_Click" Height="40" HorizontalAlignment="Stretch"
-                  HorizontalContentAlignment="Left" Padding="12,0" CornerRadius="10" BorderThickness="0"
+                  HorizontalContentAlignment="Left" Padding="14,0" CornerRadius="12" BorderThickness="0"
                   Background="Transparent" Foreground="{StaticResource TextSecondaryBrush}">
-            <StackPanel Orientation="Horizontal" Spacing="12">
-              <FontIcon Glyph="&#xE713;" FontSize="16" />
-              <TextBlock Text="键盘设置" FontSize="14" VerticalAlignment="Center" />
-            </StackPanel>
+            <TextBlock Text="键盘设置" FontSize="14" />
           </Button>
           <Button x:Name="Nav7" Tag="7" Click="Nav_Click" Height="40" HorizontalAlignment="Stretch"
-                  HorizontalContentAlignment="Left" Padding="12,0" CornerRadius="10" BorderThickness="0"
+                  HorizontalContentAlignment="Left" Padding="14,0" CornerRadius="12" BorderThickness="0"
                   Background="Transparent" Foreground="{StaticResource TextSecondaryBrush}">
-            <StackPanel Orientation="Horizontal" Spacing="12">
-              <FontIcon Glyph="&#xE771;" FontSize="16" />
-              <TextBlock Text="软件设置" FontSize="14" VerticalAlignment="Center" />
-            </StackPanel>
+            <TextBlock Text="软件设置" FontSize="14" />
           </Button>
         </StackPanel>
-
-        <Border Grid.Row="3" Style="{StaticResource GlassTile}" Padding="12,10">
-          <StackPanel Orientation="Horizontal" Spacing="10">
-            <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="{StaticResource OkBrush}" VerticalAlignment="Center" />
-            <StackPanel>
-              <TextBlock x:Name="StatusTitle" Text="未连接" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
-              <TextBlock x:Name="StatusDetail" Text="等待键盘接入" FontSize="11" Foreground="{StaticResource TextFaintBrush}" TextTrimming="CharacterEllipsis" MaxWidth="160" />
-            </StackPanel>
-          </StackPanel>
-        </Border>
-      </Grid>
+      </StackPanel>
     </Border>
 
     <!-- 右侧内容区 -->
@@ -148,7 +147,7 @@
         </StackPanel>
         <Button Grid.Column="1" Content="刷新" Style="{StaticResource GhostButton}" Click="Refresh_Click"
                 VerticalAlignment="Center" Margin="0,0,10,0" />
-        <ComboBox x:Name="ProfileCombo" Grid.Column="2" Width="168" VerticalAlignment="Center"
+        <ComboBox x:Name="ProfileCombo" Grid.Column="2" Width="200" VerticalAlignment="Center"
                   SelectionChanged="Profile_SelectionChanged" />
       </Grid>
 

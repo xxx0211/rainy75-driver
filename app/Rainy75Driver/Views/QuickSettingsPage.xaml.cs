@@ -7,65 +7,69 @@ using Rainy75Driver.Ui;
 
 namespace Rainy75Driver.Views;
 
-/// <summary>快速设置：键盘预览 + 设备 / 背光 / 性能三卡。</summary>
+/// <summary>
+/// 快速设置：大圆角玻璃托板上的彩色玻璃键帽键盘 + 设备 / 背光 / 性能三张玻璃卡。
+/// 所有修改即时写入键盘。
+/// </summary>
 public sealed partial class QuickSettingsPage : Page
 {
-    private readonly Button[] _rateButtons;
+    private static readonly int[] DebounceOptions = { 0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20 };
+
+    private Button[] _rateButtons = Array.Empty<Button>();
     private bool _sync;
 
     public QuickSettingsPage()
     {
         InitializeComponent();
         _rateButtons = new[] { Rate0, Rate1, Rate2, Rate3 };
+        KeyboardView.Build(KbCanvas, null);
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
-        AppState.Current.Changed += OnStateChanged;
-        KeyboardView.Build(KbCanvas, null);
+        AppState.Current.Changed += RefreshUi;
         RefreshUi();
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
-        AppState.Current.Changed -= OnStateChanged;
         base.OnNavigatedFrom(e);
+        AppState.Current.Changed -= RefreshUi;
     }
-
-    private void OnStateChanged() => RefreshUi();
 
     private void RefreshUi()
     {
-        var st = AppState.Current;
-        var snap = st.Snap;
-        _sync = true;
         try
         {
+            _sync = true;
+            var st = AppState.Current;
+            var snap = st.Snap;
+
             DevLink.Text = st.Connected ? st.LinkLabel : "未连接";
+            DevLink.Foreground = st.Connected ? UiUtil.Brush("OkBrush") : UiUtil.Brush("TextPrimaryBrush");
             DevFw.Text = st.Connected ? $"v{snap.FwText}" : "—";
-            string pname = snap.CurProfile < snap.Names.Count ? snap.Names[snap.CurProfile] : "";
-            DevProfile.Text = st.Connected ? (string.IsNullOrWhiteSpace(pname) ? $"配置 {snap.CurProfile + 1}" : pname) : "—";
-            DevBattery.Text = st.BatteryPercent.HasValue
-                ? $"{st.BatteryPercent}%" + (st.BatteryCharge == 2 ? " · 充电中" : st.BatteryCharge == 1 ? " · 已充满" : "")
-                : "—";
+            string profileName = snap.CurProfile >= 0 && snap.CurProfile < snap.Names.Count ? snap.Names[snap.CurProfile] : "";
+            DevProfile.Text = st.Connected ? (string.IsNullOrWhiteSpace(profileName) ? $"配置 {snap.CurProfile + 1}" : profileName) : "—";
+            DevBattery.Text = st.BatteryPercent.HasValue ? $"{st.BatteryPercent}%" : "—";
 
-            // 背光
             var lm = snap.Light;
-            LightToggle.IsOn = lm.Enabled;
+            LightToggle.IsChecked = lm.Enabled;
             LightName.Text = $"灯效 · {st.EffectName(lm.Mode)}";
-            BrightSlider.Value = lm.V;
-            BrightVal.Text = $"{Math.Round(lm.V / 240.0 * 100)}%";
+            BrightSlider.Value = Math.Clamp(lm.V, 0, 240);
+            BrightVal.Text = $"亮度 {Math.Round(Math.Clamp(lm.V, 0, 240) / 240.0 * 100)}%";
 
-            // 性能
             for (int i = 0; i < _rateButtons.Length; i++)
             {
-                UiUtil.SetSegment(_rateButtons[i], i == snap.Rate);
+                UiUtil.SetPill(_rateButtons[i], i == snap.Rate);
             }
-            DebDownSlider.Value = snap.DebounceDown;
-            DebUpSlider.Value = snap.DebounceUp;
+
             DebDownVal.Text = $"{snap.DebounceDown} ms";
             DebUpVal.Text = $"{snap.DebounceUp} ms";
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[quick] {ex}");
         }
         finally
         {
@@ -78,48 +82,58 @@ public sealed partial class QuickSettingsPage : Page
         AppState.Current.Rescan();
     }
 
-    private void LightToggle_Toggled(object sender, RoutedEventArgs e)
+    private void LightToggle_Click(object sender, RoutedEventArgs e)
     {
         if (_sync) return;
         var lm = AppState.Current.Snap.Light;
-        lm.Enabled = LightToggle.IsOn;
+        lm.Enabled = LightToggle.IsChecked == true;
         AppState.Current.SetLight(lm);
     }
 
     private void Bright_Changed(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
     {
         if (_sync) return;
-        int v = (int)Math.Round(e.NewValue);
-        BrightVal.Text = $"{Math.Round(v / 240.0 * 100)}%";
+        if (BrightVal != null)
+        {
+            BrightVal.Text = $"亮度 {Math.Round(e.NewValue / 240.0 * 100)}%";
+        }
         var lm = AppState.Current.Snap.Light;
-        lm.V = (byte)Math.Clamp(v, 0, 240);
+        lm.V = (byte)Math.Clamp((int)Math.Round(e.NewValue), 0, 240);
         AppState.Current.SetLight(lm);
     }
 
     private void Rate_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button b) return;
-        if (!int.TryParse(b.Tag?.ToString(), out int hz)) return;
+        if (sender is not Button b || !int.TryParse(b.Tag?.ToString(), out int hz)) return;
         var rates = AppState.Current.Catalog.ReportRates;
         int idx = 0;
         for (int i = 0; i < rates.Count; i++) if (rates[i] == hz) idx = i;
-        for (int i = 0; i < _rateButtons.Length; i++) UiUtil.SetSegment(_rateButtons[i], i == idx);
+        for (int i = 0; i < _rateButtons.Length; i++) UiUtil.SetPill(_rateButtons[i], i == idx);
         AppState.Current.SetRate(idx);
     }
 
-    private void DebDown_Changed(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
-    {
-        if (_sync) return;
-        int v = (int)Math.Round(e.NewValue);
-        DebDownVal.Text = $"{v} ms";
-        AppState.Current.SetDebounce(v, AppState.Current.Snap.DebounceUp);
-    }
+    private void DebDown_Click(object sender, RoutedEventArgs e) => ShowDebounceMenu(DebDownRow, true);
 
-    private void DebUp_Changed(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    private void DebUp_Click(object sender, RoutedEventArgs e) => ShowDebounceMenu(DebUpRow, false);
+
+    /// <summary>消抖以纯文本行展示，点击弹出候选值菜单。</summary>
+    private void ShowDebounceMenu(Button anchor, bool down)
     {
-        if (_sync) return;
-        int v = (int)Math.Round(e.NewValue);
-        DebUpVal.Text = $"{v} ms";
-        AppState.Current.SetDebounce(AppState.Current.Snap.DebounceDown, v);
+        var snap = AppState.Current.Snap;
+        int cur = down ? snap.DebounceDown : snap.DebounceUp;
+        var flyout = new MenuFlyout();
+        foreach (int v in DebounceOptions)
+        {
+            var item = new MenuFlyoutItem { Text = (v == cur ? "✓ " : "    ") + $"{v} ms" };
+            int val = v;
+            item.Click += (_, _) =>
+            {
+                var s = AppState.Current.Snap;
+                if (down) AppState.Current.SetDebounce(val, s.DebounceUp);
+                else AppState.Current.SetDebounce(s.DebounceDown, val);
+            };
+            flyout.Items.Add(item);
+        }
+        flyout.ShowAt(anchor);
     }
 }

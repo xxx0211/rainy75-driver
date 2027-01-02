@@ -12,10 +12,13 @@ using Windows.Graphics;
 namespace Rainy75Driver;
 
 /// <summary>
-/// 主窗口：图标轨 + 侧栏导航 + 顶栏 + 页面 Frame，全玻璃拟态布局。
+/// 主窗口：图标轨（与导航逐行对齐）+ 侧栏 + 顶栏 + 页面 Frame，全玻璃拟态布局。
 /// </summary>
 public sealed partial class MainWindow : Window
 {
+    /// <summary>当前主窗口（供子页面获取 HWND，如文件选择器）。</summary>
+    public static MainWindow? Current { get; private set; }
+
     private static readonly string[] Titles =
     {
         "快速设置", "重新映射按键", "灯效", "宏", "高级键", "工坊", "键盘设置", "软件设置",
@@ -28,11 +31,13 @@ public sealed partial class MainWindow : Window
         typeof(Views.KeyboardSettingsPage), typeof(Views.SoftwareSettingsPage),
     };
 
-    /// <summary>当前主窗口（供子页面获取 HWND，如文件选择器）。</summary>
-    public static MainWindow? Current { get; private set; }
+    private const int DefaultWidth = 1400;
+    private const int DefaultHeight = 980;
 
-    private Button[] _nav = Array.Empty<Button>();
+    private Button[] _railNav = Array.Empty<Button>();
+    private Button[] _textNav = Array.Empty<Button>();
     private AppWindow? _appWindow;
+    private WindowId _windowId;
     private TrayIcon? _tray;
     private bool _exiting;
     private bool _syncProfile;
@@ -43,7 +48,8 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         Current = this;
         Title = "Rainy75 V2";
-        _nav = new[] { Nav0, Nav1, Nav2, Nav3, Nav4, Nav5, Nav6, Nav7 };
+        _railNav = new[] { Rail0, Rail1, Rail2, Rail3, Rail4, Rail5, Rail6, Rail7 };
+        _textNav = new[] { Nav0, Nav1, Nav2, Nav3, Nav4, Nav5, Nav6, Nav7 };
 
         InitializeWindow();
         AppState.Current.Changed += UpdateChrome;
@@ -54,39 +60,18 @@ public sealed partial class MainWindow : Window
         Navigate(AppSettings.Current.LastPage);
     }
 
-    /// <summary>应用外观主题：就地改写共享画刷颜色，页面与样式即时跟随。</summary>
-    public void ApplyTheme()
-    {
-        try
-        {
-            if (Application.Current.Resources["AppBackgroundBrush"] is Brush bg) RootGrid.Background = bg;
-            ThemeManager.Apply(RootGrid, AppSettings.Current.Theme);
-        }
-        catch (Exception ex)
-        {
-            System.Diagnostics.Debug.WriteLine($"[theme] {ex}");
-        }
-    }
-
-    /// <summary>恢复默认窗口尺寸。</summary>
-    public void ResetWindowSize()
-    {
-        try { _appWindow?.Resize(new SizeInt32(1440, 960)); }
-        catch { }
-    }
-
     private void InitializeWindow()
     {
         try
         {
             var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
-            var windowId = Win32Interop.GetWindowIdFromWindow(hwnd);
-            _appWindow = AppWindow.GetFromWindowId(windowId);
+            _windowId = Win32Interop.GetWindowIdFromWindow(hwnd);
+            _appWindow = AppWindow.GetFromWindowId(_windowId);
             var s = AppSettings.Current;
             if (s.RememberWindow && s.WindowW >= 1000 && s.WindowH >= 700)
                 _appWindow.Resize(new SizeInt32(s.WindowW, s.WindowH));
             else
-                _appWindow.Resize(new SizeInt32(1440, 960));
+                ApplyDefaultBounds();
 
             // 系统托盘 + 关闭到托盘
             _tray = new TrayIcon();
@@ -105,6 +90,26 @@ public sealed partial class MainWindow : Window
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"[window] {ex}");
+        }
+    }
+
+    /// <summary>默认窗口尺寸 1400×980，并在当前显示器工作区居中。</summary>
+    private void ApplyDefaultBounds()
+    {
+        try
+        {
+            if (_appWindow == null) return;
+            var area = DisplayArea.GetFromWindowId(_windowId, DisplayAreaFallback.Primary);
+            var wa = area.WorkArea;
+            int w = Math.Min(DefaultWidth, Math.Max(800, wa.Width - 40));
+            int h = Math.Min(DefaultHeight, Math.Max(600, wa.Height - 40));
+            int x = wa.X + Math.Max(0, (wa.Width - w) / 2);
+            int y = wa.Y + Math.Max(0, (wa.Height - h) / 2);
+            _appWindow.MoveAndResize(new RectInt32(x, y, w, h));
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[bounds] {ex}");
         }
     }
 
@@ -172,18 +177,34 @@ public sealed partial class MainWindow : Window
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern bool SetForegroundWindow(IntPtr hWnd);
 
+    /// <summary>应用外观主题：就地改写共享画刷属性，页面与样式即时跟随。</summary>
+    public void ApplyTheme()
+    {
+        try
+        {
+            if (UiUtil.Find("AppBackgroundBrush") is Brush bg) RootGrid.Background = bg;
+            ThemeManager.Apply(RootGrid, AppSettings.Current.Theme);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[theme] {ex}");
+        }
+    }
+
+    /// <summary>恢复默认窗口尺寸并居中。</summary>
+    public void ResetWindowSize()
+    {
+        ApplyDefaultBounds();
+    }
+
     /// <summary>核心状态变化 → 顶栏 / 侧栏设备信息。</summary>
     private void UpdateChrome()
     {
         var st = AppState.Current;
 
         SideLink.Text = st.LinkLabel;
-        SideBattery.Text = st.BatteryPercent.HasValue ? $"电池 {st.BatteryPercent}%" : "电池 --";
-        StatusDot.Fill = st.Connected ? UiUtil.Brush("OkBrush") : UiUtil.Brush("TextFaintBrush");
-        StatusTitle.Text = st.Connected ? "设备已连接" : "未连接";
-        StatusDetail.Text = st.Connected
-            ? (string.IsNullOrWhiteSpace(st.StatusText) ? st.LinkLabel : st.StatusText)
-            : "等待键盘接入";
+        SideBattery.Text = st.BatteryPercent.HasValue ? $"{st.BatteryPercent}%" : "--%";
+        LinkDot.Fill = st.Connected ? UiUtil.Brush("OkBrush") : UiUtil.Brush("TextFaintBrush");
 
         string battery = st.BatteryPercent.HasValue ? $"{st.BatteryPercent}%" : "--";
         PageSubtitle.Text = st.Connected
@@ -197,12 +218,12 @@ public sealed partial class MainWindow : Window
             for (int i = 0; i < st.Snap.Names.Count; i++)
             {
                 string n = st.Snap.Names[i];
-                names.Add(string.IsNullOrWhiteSpace(n) ? $"配置 {i + 1}" : n);
+                names.Add("配置：" + (string.IsNullOrWhiteSpace(n) ? $"配置 {i + 1}" : n));
             }
         }
         else
         {
-            names.AddRange(new[] { "配置 1", "配置 2", "配置 3", "配置 4" });
+            names.AddRange(new[] { "配置：配置 1", "配置：配置 2", "配置：配置 3", "配置：配置 4" });
         }
         ProfileCombo.ItemsSource = names;
         if (st.Snap.CurProfile < names.Count) ProfileCombo.SelectedIndex = st.Snap.CurProfile;
@@ -223,11 +244,18 @@ public sealed partial class MainWindow : Window
         if (idx == _page) return;
         _page = idx;
         PageTitle.Text = Titles[idx];
-        for (int i = 0; i < _nav.Length; i++)
+        for (int i = 0; i < PageTypes.Length; i++)
         {
             bool on = i == idx;
-            _nav[i].Background = on ? UiUtil.Brush("AccentSoftBrush") : UiUtil.Brush("TransparentBrush");
-            _nav[i].Foreground = on ? UiUtil.Brush("AccentBrush") : UiUtil.Brush("TextSecondaryBrush");
+            // 侧栏文字：选中为淡紫渐变胶囊 + 紫字加粗
+            var tb = _textNav[i];
+            tb.Background = on ? UiUtil.Paint("NavSelBrush") : UiUtil.Brush("TransparentBrush");
+            tb.Foreground = on ? UiUtil.Brush("AccentBrush") : UiUtil.Brush("TextSecondaryBrush");
+            tb.FontWeight = on ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
+            // 图标轨：选中变紫并带浅紫底
+            var rb = _railNav[i];
+            rb.Background = on ? UiUtil.Brush("AccentSofterBrush") : UiUtil.Brush("TransparentBrush");
+            rb.Foreground = on ? UiUtil.Brush("AccentBrush") : UiUtil.Brush("TextSecondaryBrush");
         }
         ContentFrame.Navigate(PageTypes[idx]);
         AppSettings.Current.LastPage = idx;

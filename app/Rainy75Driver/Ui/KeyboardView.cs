@@ -49,9 +49,9 @@ public static class KeyboardView
             {
                 Width = def.W * Unit - 8,
                 Height = def.H * Unit - 8,
-                CornerRadius = new CornerRadius(14),
+                CornerRadius = new CornerRadius(def.W >= 1.5 ? 18 : 15),
                 BorderThickness = new Thickness(1.5),
-                BorderBrush = UiUtil.Brush("CardStrokeBrush"),
+                BorderBrush = KeycapStroke(),
                 Background = KeycapBrush(def, dim),
             };
             var label = new TextBlock
@@ -86,15 +86,26 @@ public static class KeyboardView
         Color baseColor = UiUtil.KeycapColor(ci);
         if (dim) baseColor = Color.FromArgb(0x99, baseColor.R, baseColor.G, baseColor.B);
 
+        // 果冻玻璃感：顶部镜面高光 → 亮化基色 → 基色 → 底部压暗
         var brush = new LinearGradientBrush
         {
-            StartPoint = new Point(0.15, 0.0),
-            EndPoint = new Point(0.85, 1.0),
+            StartPoint = new Point(0.2, 0.0),
+            EndPoint = new Point(0.8, 1.0),
         };
-        brush.GradientStops.Add(new GradientStop { Color = UiUtil.Lighten(baseColor, 0.55), Offset = 0.0 });
-        brush.GradientStops.Add(new GradientStop { Color = baseColor, Offset = 0.48 });
-        brush.GradientStops.Add(new GradientStop { Color = UiUtil.Darken(baseColor, 0.10), Offset = 1.0 });
+        brush.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0xE6, 0xFF, 0xFF, 0xFF), Offset = 0.0 });
+        brush.GradientStops.Add(new GradientStop { Color = UiUtil.Lighten(baseColor, 0.72), Offset = 0.2 });
+        brush.GradientStops.Add(new GradientStop { Color = baseColor, Offset = 0.52 });
+        brush.GradientStops.Add(new GradientStop { Color = UiUtil.Darken(baseColor, 0.08), Offset = 1.0 });
         return brush;
+    }
+
+    /// <summary>键帽描边：上白高光 → 下淡隐。</summary>
+    private static Brush KeycapStroke()
+    {
+        var b = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
+        b.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF), Offset = 0.0 });
+        b.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF), Offset = 1.0 });
+        return b;
     }
 
     public static void SetSelected(KeyVisual? vis, bool selected)

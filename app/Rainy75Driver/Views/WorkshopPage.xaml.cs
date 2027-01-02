@@ -118,7 +118,7 @@ public sealed partial class WorkshopPage : Page
             byte v = cfg.Count > 4 ? cfg[4] : (byte)200;
             byte speed = cfg.Count > 5 ? cfg[5] : (byte)120;
 
-            MatrixToggle.IsOn = enabled;
+            MatrixToggle.IsChecked = enabled;
             int modeIdx = 0;
             var modes = st.Catalog.MatrixModes;
             for (int i = 0; i < modes.Count; i++) if (modes[i].Value == mode) { modeIdx = i; break; }
@@ -179,7 +179,7 @@ public sealed partial class WorkshopPage : Page
         var cfg = new byte[8];
         var cur = st.Snap.MatrixCfg;
         for (int i = 0; i < 8 && i < cur.Count; i++) cfg[i] = cur[i];
-        cfg[0] = (byte)(MatrixToggle.IsOn ? 1 : 0);
+        cfg[0] = (byte)(MatrixToggle.IsChecked == true ? 1 : 0);
         if (MatrixModeCombo.SelectedItem is Core.Models.NamedValueDto mv) cfg[1] = mv.Value;
         cfg[2] = (byte)Math.Clamp((int)Math.Round(MxHSlider.Value), 0, 255);
         cfg[3] = (byte)Math.Clamp((int)Math.Round(MxSSlider.Value), 0, 255);
@@ -189,7 +189,7 @@ public sealed partial class WorkshopPage : Page
         st.Send(JsonSerializer.Serialize(payload));
     }
 
-    private void MatrixToggle_Toggled(object sender, RoutedEventArgs e)
+    private void MatrixToggle_Click(object sender, RoutedEventArgs e)
     {
         if (_sync) return;
         ApplyMatrix();

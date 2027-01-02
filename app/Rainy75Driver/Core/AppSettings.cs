@@ -23,8 +23,8 @@ public sealed class AppSettings
     [JsonPropertyName("closeToTray")] public bool CloseToTray { get; set; }
     [JsonPropertyName("rememberWindow")] public bool RememberWindow { get; set; } = true;
     [JsonPropertyName("lastPage")] public int LastPage { get; set; }
-    [JsonPropertyName("windowW")] public int WindowW { get; set; } = 1440;
-    [JsonPropertyName("windowH")] public int WindowH { get; set; } = 960;
+    [JsonPropertyName("windowW")] public int WindowW { get; set; } = 1400;
+    [JsonPropertyName("windowH")] public int WindowH { get; set; } = 980;
 
     public static string ConfigDir =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Rainy75Driver");

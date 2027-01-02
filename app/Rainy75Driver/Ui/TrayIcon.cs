@@ -108,7 +108,7 @@ public sealed class TrayIcon : IDisposable
             IntPtr.Zero, IntPtr.Zero, hInst, IntPtr.Zero);
         if (_hwnd == IntPtr.Zero) return;
 
-        _hIcon = LoadIconW(IntPtr.Zero, (IntPtr)IDI_APPLICATION);
+        _hIcon = LoadAppIcon();
         var nid = new NOTIFYICONDATAW
         {
             cbSize = (uint)Marshal.SizeOf<NOTIFYICONDATAW>(),
@@ -122,6 +122,22 @@ public sealed class TrayIcon : IDisposable
             szInfoTitle = "",
         };
         _added = Shell_NotifyIconW(NIM_ADD, ref nid);
+    }
+
+    /// <summary>优先取 exe 内嵌的应用图标（AppIcon.ico），失败则退回系统默认应用图标。</summary>
+    private static IntPtr LoadAppIcon()
+    {
+        try
+        {
+            var exe = Environment.ProcessPath;
+            if (!string.IsNullOrEmpty(exe) && ExtractIconExW(exe, 0, out IntPtr large, out IntPtr small, 1) > 0)
+            {
+                if (small != IntPtr.Zero) return small;
+                if (large != IntPtr.Zero) return large;
+            }
+        }
+        catch { }
+        return LoadIconW(IntPtr.Zero, (IntPtr)IDI_APPLICATION);
     }
 
     private IntPtr WndProc(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam)
@@ -212,6 +228,9 @@ public sealed class TrayIcon : IDisposable
 
     [DllImport("user32.dll")]
     private static extern IntPtr LoadIconW(IntPtr hInstance, IntPtr lpIconName);
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern uint ExtractIconExW(string lpszFile, int nIconIndex, out IntPtr phiconLarge, out IntPtr phiconSmall, uint nIcons);
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     private static extern bool Shell_NotifyIconW(uint dwMessage, ref NOTIFYICONDATAW lpData);

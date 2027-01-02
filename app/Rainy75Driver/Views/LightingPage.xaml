@@ -20,8 +20,8 @@
           <StackPanel Spacing="12">
             <Grid>
               <TextBlock Text="灯效参数" Style="{StaticResource CardTitle}" VerticalAlignment="Center" />
-              <ToggleSwitch x:Name="LightToggle" HorizontalAlignment="Right" MinWidth="0" OnContent="" OffContent=""
-                            Toggled="LightToggle_Toggled" />
+              <ToggleButton x:Name="LightToggle" Style="{StaticResource GlassSwitch}" HorizontalAlignment="Right"
+                            VerticalAlignment="Center" Click="LightToggle_Click" />
             </Grid>
             <TextBlock x:Name="CurEffect" Text="—" Style="{StaticResource FieldValue}" />
 

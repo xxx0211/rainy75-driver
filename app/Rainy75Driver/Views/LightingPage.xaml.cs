@@ -99,7 +99,7 @@ public sealed partial class LightingPage : Page
         _sync = true;
         try
         {
-            LightToggle.IsOn = lm.Enabled;
+            LightToggle.IsChecked = lm.Enabled;
             CurEffect.Text = $"当前：{st.EffectName(lm.Mode)}";
             UiUtil.SetSegment(Cm0, lm.ColorMode == 0);
             UiUtil.SetSegment(Cm1, lm.ColorMode != 0);
@@ -150,10 +150,10 @@ public sealed partial class LightingPage : Page
         CurEffect.Text = $"当前：{AppState.Current.EffectName((byte)mode)}";
     }
 
-    private void LightToggle_Toggled(object sender, RoutedEventArgs e)
+    private void LightToggle_Click(object sender, RoutedEventArgs e)
     {
         if (_sync) return;
-        Apply(lm => lm.Enabled = LightToggle.IsOn);
+        Apply(lm => lm.Enabled = LightToggle.IsChecked == true);
     }
 
     private void ColorMode_Click(object sender, RoutedEventArgs e)
