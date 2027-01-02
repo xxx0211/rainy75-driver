@@ -45,19 +45,32 @@ public sealed partial class MainWindow : Window
 
     public MainWindow()
     {
+        DiagLog.Write("MainWindow", "begin");
         InitializeComponent();
+        DiagLog.Write("MainWindow", "InitializeComponent ok");
         Instance = this;
         Title = "Rainy75 V2";
         _railNav = new[] { Rail0, Rail1, Rail2, Rail3, Rail4, Rail5, Rail6, Rail7 };
         _textNav = new[] { Nav0, Nav1, Nav2, Nav3, Nav4, Nav5, Nav6, Nav7 };
 
         InitializeWindow();
+        DiagLog.Write("MainWindow", "InitializeWindow ok");
         AppState.Current.Changed += UpdateChrome;
         AppState.Current.Toast += (text, isErr) => ShowToast(text, isErr);
 
         ApplyTheme();
+        DiagLog.Write("MainWindow", "ApplyTheme ok");
         UpdateChrome();
-        Navigate(AppSettings.Current.LastPage);
+        DiagLog.Write("MainWindow", "UpdateChrome ok");
+        try
+        {
+            Navigate(AppSettings.Current.LastPage);
+            DiagLog.Write("MainWindow", "Navigate ok");
+        }
+        catch (Exception ex)
+        {
+            DiagLog.Write("MainWindow.Navigate", ex.ToString());
+        }
     }
 
     private void InitializeWindow()
